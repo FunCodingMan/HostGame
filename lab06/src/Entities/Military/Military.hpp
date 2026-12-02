@@ -2,6 +2,8 @@
 #include <SFML/Graphics.hpp>
 #include "Entities/Host/Host.hpp"
 
+class Map;
+
 class Military : public Host
 {
 public:
@@ -12,6 +14,9 @@ public:
     int  GetAmmo()      const { return m_ammo; }
     bool IsReloading()  const { return m_isReloading; }
     bool HasTarget()    const { return m_hasTarget; }
+
+    bool CanSeePoint(const Map& map, const sf::Vector2f& point) const;
+    void MarkHostileHost(Host* host) { m_knownHostileHost = host; }
 
 protected:
     Config::EntityType GetEntityType() const override { return Config::EntityType::Military; }
@@ -53,6 +58,8 @@ private:
     bool m_isReloading = false;
     bool m_hasTarget   = false;
     bool m_wasSeen     = false;
+
+    Host* m_knownHostileHost = nullptr;
 
     int m_ammo = Config::MILITARY_AMMO;
 };

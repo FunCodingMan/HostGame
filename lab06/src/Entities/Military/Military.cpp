@@ -110,7 +110,11 @@ void Military::UpdateAI(const GameContext& ctx)
     bool seesTarget = false;
     sf::Vector2f targetPos;
 
-    if (ctx.playerAvatar != nullptr && !ctx.playerAvatar->IsDead() && ctx.avatarIsParasite)
+    bool hostileAvatar = ctx.avatarIsParasite ||
+                         (m_knownHostileHost != nullptr &&
+                          ctx.playerAvatar == m_knownHostileHost);
+
+    if (ctx.playerAvatar != nullptr && !ctx.playerAvatar->IsDead() && hostileAvatar)
     {
         sf::FloatRect bounds = ctx.playerAvatar->GetBounds();
         targetPos = sf::Vector2f(bounds.left + bounds.width / 2.f,
@@ -284,6 +288,16 @@ void Military::UpdateWeaponAim(sf::Vector2f point)
     {
         m_aimAngle = std::atan2(direction.y, direction.x) * Config::RAD_TO_DEG;
     }
+}
+
+bool Military::CanSeePoint(const Map& map, const sf::Vector2f& point) const
+{
+    return Raycast::CanSee(map,
+                           GetEyePosition(),
+                           point,
+                           Config::MILITARY_VIEW_RANGE,
+                           Config::MILITARY_FOV_COSINE,
+                           sf::Vector2f(static_cast<float>(m_lookDir), 0.f));
 }
 
 void Military::TryFire(const GameContext& ctx, bool fromPlayer)

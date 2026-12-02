@@ -43,6 +43,7 @@ private:
     sf::Vector2f MapMouseToWorld(const LevelInput& input) const;
 
     void HandlePossession();
+    void HandlePossessionWitnesses(Host* possessedHost);
     void HandleEjection(const GameContext& ctx);
     void HandleItems(const GameContext& ctx);
     void UpdateHeartbeat();

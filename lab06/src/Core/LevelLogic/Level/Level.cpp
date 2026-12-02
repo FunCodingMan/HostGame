@@ -3,6 +3,7 @@
 #include "Core/LevelLoader/LevelLoader.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Sound/SoundManager/SoundManager.hpp"
+#include "Entities/Military/Military.hpp"
 #include <algorithm>
 
 using namespace Config;
@@ -206,9 +207,35 @@ void Level::HandlePossession()
             m_currentHost = enemy.get();
             m_timeInCurrentHost = 0.f;
 
+            HandlePossessionWitnesses(enemy.get());
+
             m_stats.hostsPossessed++;
             m_audio->PlaySound(SOUND_ID_HOST);
             break;
+        }
+    }
+}
+
+void Level::HandlePossessionWitnesses(Host* possessedHost)
+{
+    sf::Vector2f possessionPos = possessedHost->GetPosition();
+
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy.get() == possessedHost || enemy->IsDead() || enemy->IsPlayerControlled())
+        {
+            continue;
+        }
+
+        Military* military = dynamic_cast<Military*>(enemy.get());
+        if (military == nullptr)
+        {
+            continue;
+        }
+
+        if (military->HasTarget() || military->CanSeePoint(m_map, possessionPos))
+        {
+            military->MarkHostileHost(possessedHost);
         }
     }
 }
