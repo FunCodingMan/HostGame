@@ -125,7 +125,7 @@ void Military::UpdateAI(const GameContext& ctx)
                                      targetPos,
                                      Config::MILITARY_VIEW_RANGE,
                                      Config::MILITARY_FOV_COSINE,
-                                     sf::Vector2f(static_cast<float>(m_lookDir), 0.f));
+                                     GetViewDirection());
     }
 
     if (seesTarget)
@@ -133,6 +133,7 @@ void Military::UpdateAI(const GameContext& ctx)
         m_hasTarget = true;
         m_velocity.x = 0.f;
 
+        RememberPosition(targetPos);
         SetLookDir(targetPos.x >= m_hitbox.getPosition().x ? 1 : -1);
         UpdateWeaponAim(targetPos);
 
@@ -172,18 +173,25 @@ void Military::UpdateAI(const GameContext& ctx)
         m_hasTarget = false;
         m_reactionTimer = 0.f;
 
-        if (m_isReloading)
+        if (m_hasMemory)
         {
-            m_velocity.x = 0.f;
+            UpdateSearch(ctx, !m_isReloading);
         }
         else
         {
-            UpdatePatrol(ctx);
-        }
+            if (!m_isReloading)
+            {
+                UpdatePatrol(ctx);
+            }
+            else
+            {
+                m_velocity.x = 0.f;
+            }
 
-        sf::Vector2f forward = GetEyePosition();
-        forward.x += static_cast<float>(m_lookDir) * 100.f;
-        UpdateWeaponAim(forward);
+            sf::Vector2f forward = GetEyePosition();
+            forward.x += static_cast<float>(m_lookDir) * 100.f;
+            UpdateWeaponAim(forward);
+        }
 
         if (m_ammo <= 0 && !m_isReloading)
         {
@@ -226,6 +234,124 @@ void Military::UpdatePatrol(const GameContext& ctx)
     SetLookDir(m_patrolDir > 0.f ? 1 : -1);
 }
 
+void Military::UpdateSearch(const GameContext& ctx, bool canMove)
+{
+    if (m_isSearchScanning)
+    {
+        m_velocity.x = 0.f;
+        UpdateSearchAim(ctx);
+        return;
+    }
+
+    if (!m_isOnGround)
+    {
+        m_velocity.x = 0.f;
+        UpdateWeaponAim(m_memoryPos);
+        return;
+    }
+
+    float dx = m_memoryPos.x - m_hitbox.getPosition().x;
+
+    if (std::abs(dx) <= Config::MILITARY_SEARCH_STOP_DISTANCE)
+    {
+        m_velocity.x = 0.f;
+        m_isSearchScanning = true;
+        m_scanTimer = 0.f;
+        UpdateSearchAim(ctx);
+        return;
+    }
+
+    int dir = dx > 0.f ? 1 : -1;
+    SetLookDir(dir);
+
+    const float tileSize = static_cast<float>(ctx.levelMap->GetTileSize());
+    sf::FloatRect bounds = GetBounds();
+
+    auto isSolidAt = [&](float x, float y)
+    {
+        int tx = static_cast<int>(std::floor(x / tileSize));
+        int ty = static_cast<int>(std::floor(y / tileSize));
+        return ctx.levelMap->IsSolid(tx, ty, Config::EntityType::Military);
+    };
+
+    float aheadX = dir > 0 ? bounds.left + bounds.width + 4.f
+                           : bounds.left - 4.f;
+    bool wallAhead   = isSolidAt(aheadX, bounds.top + bounds.height * 0.5f);
+    bool groundAhead = isSolidAt(aheadX, bounds.top + bounds.height + 4.f);
+
+    if (!canMove || wallAhead || !groundAhead)
+    {
+        m_velocity.x = 0.f;
+
+        if (wallAhead || !groundAhead)
+        {
+            m_isSearchScanning = true;
+            m_scanTimer = 0.f;
+            UpdateSearchAim(ctx);
+        }
+        else
+        {
+            UpdateWeaponAim(m_memoryPos);
+        }
+
+        return;
+    }
+
+    m_velocity.x = static_cast<float>(dir) * Config::MILITARY_PATROL_SPEED;
+    UpdateWeaponAim(m_memoryPos);
+}
+
+void Military::UpdateSearchAim(const GameContext& ctx)
+{
+    m_scanTimer += ctx.dt;
+
+    float cycleTime = Config::MILITARY_SCAN_SEGMENT_TIME * 4.f;
+    float phase = std::fmod(m_scanTimer, cycleTime);
+    int segment = static_cast<int>(phase / Config::MILITARY_SCAN_SEGMENT_TIME);
+
+    sf::Vector2f eye = GetEyePosition();
+    sf::Vector2f target = eye;
+    float horizontal = Config::MILITARY_SCAN_HORIZONTAL;
+    float vertical = Config::MILITARY_SCAN_VERTICAL;
+
+    switch (segment)
+    {
+        case 0:
+            target.x += m_lastSeenDir * horizontal;
+            break;
+        case 1:
+            target.x += m_lastSeenDir * horizontal * 0.5f;
+            target.y -= vertical;
+            break;
+        case 2:
+            target.x -= m_lastSeenDir * horizontal * 0.5f;
+            target.y -= vertical;
+            break;
+        default:
+            target.x -= m_lastSeenDir * horizontal;
+            break;
+    }
+
+    UpdateWeaponAim(target);
+    SetLookDir(target.x >= eye.x ? 1 : -1);
+}
+
+void Military::RememberPosition(const sf::Vector2f& position)
+{
+    m_memoryPos = position;
+
+    float dx = position.x - m_hitbox.getPosition().x;
+    if (std::abs(dx) > 2.f)
+    {
+        m_lastSeenDir = dx >= 0.f ? 1.f : -1.f;
+    }
+
+    m_memoryTimer = Config::MILITARY_SEARCH_TIME;
+    m_hasMemory = true;
+    m_isSearchScanning = false;
+    m_scanTimer = 0.f;
+}
+
 void Military::UpdateTimers(const GameContext& ctx)
 {
     m_weaponAnim.Update(ctx.dt);
@@ -263,6 +389,16 @@ void Military::UpdateTimers(const GameContext& ctx)
         }
     }
 
+    if (m_memoryTimer > 0.f)
+    {
+        m_memoryTimer -= ctx.dt;
+        if (m_memoryTimer <= 0.f)
+        {
+            m_memoryTimer = 0.f;
+            m_hasMemory = false;
+        }
+    }
+
     if (m_isReloading)
     {
         m_reloadTimer -= ctx.dt;
@@ -297,7 +433,13 @@ bool Military::CanSeePoint(const Map& map, const sf::Vector2f& point) const
                            point,
                            Config::MILITARY_VIEW_RANGE,
                            Config::MILITARY_FOV_COSINE,
-                           sf::Vector2f(static_cast<float>(m_lookDir), 0.f));
+                           GetViewDirection());
+}
+
+sf::Vector2f Military::GetViewDirection() const
+{
+    float radians = m_aimAngle / Config::RAD_TO_DEG;
+    return sf::Vector2f(std::cos(radians), std::sin(radians));
 }
 
 void Military::TryFire(const GameContext& ctx, bool fromPlayer)
@@ -418,7 +560,7 @@ void Military::Draw(sf::RenderWindow& window)
     m_weaponAnim.Apply(m_weapon);
     window.draw(m_weapon);
 
-    if (m_hasTarget || m_alertTimer > 0.f)
+    if (m_hasTarget || m_alertTimer > 0.f || m_hasMemory)
     {
         DrawAlertMark(window);
     }

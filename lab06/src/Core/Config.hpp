@@ -240,9 +240,13 @@ namespace Config
     inline constexpr int   MILITARY_AMMO             = 6;
     inline constexpr float MILITARY_RELOAD_TIME      = 2.0f;
     inline constexpr float MILITARY_SHOT_DAMAGE      = 1.f;
-    inline constexpr float MILITARY_LOSE_TARGET_TIME = 2.5f;
     inline constexpr float MILITARY_ATTACK_STATE_TIME = 0.18f;
     inline constexpr float MILITARY_ALERT_STATE_TIME  = 0.45f;
+    inline constexpr float MILITARY_SEARCH_STOP_DISTANCE = 24.f;
+    inline constexpr float MILITARY_SEARCH_TIME = 6.f;
+    inline constexpr float MILITARY_SCAN_SEGMENT_TIME = 0.8f;
+    inline constexpr float MILITARY_SCAN_HORIZONTAL = 180.f;
+    inline constexpr float MILITARY_SCAN_VERTICAL = 130.f;
 
     inline constexpr float ALERT_MARK_WIDTH = 5.f;
     inline constexpr float ALERT_MARK_HEIGHT = 16.f;

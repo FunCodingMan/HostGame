@@ -34,7 +34,12 @@ protected:
 private:
     void UpdateTimers(const GameContext& ctx);
     void UpdatePatrol(const GameContext& ctx);
+    void UpdateSearch(const GameContext& ctx, bool canMove);
+    void UpdateSearchAim(const GameContext& ctx);
+    void RememberPosition(const sf::Vector2f& position);
     void UpdateWeaponAim(sf::Vector2f point);
+
+    sf::Vector2f GetViewDirection() const;
     void TryFire(const GameContext& ctx, bool fromPlayer);
     void StartReload(const GameContext& ctx);
     void DrawAlertMark(sf::RenderWindow& window);
@@ -54,10 +59,17 @@ private:
     float m_attackTimer   = 0.f;
     float m_alertTimer    = 0.f;
     float m_patrolDir     = 1.f;
+    float m_memoryTimer   = 0.f;
+    float m_lastSeenDir   = 1.f;
+    float m_scanTimer     = 0.f;
 
-    bool m_isReloading = false;
-    bool m_hasTarget   = false;
-    bool m_wasSeen     = false;
+    bool m_isReloading      = false;
+    bool m_hasTarget        = false;
+    bool m_wasSeen          = false;
+    bool m_hasMemory        = false;
+    bool m_isSearchScanning = false;
+
+    sf::Vector2f m_memoryPos{0.f, 0.f};
 
     Host* m_knownHostileHost = nullptr;
 
