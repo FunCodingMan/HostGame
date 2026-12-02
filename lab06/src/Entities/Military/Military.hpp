@@ -17,6 +17,11 @@ public:
 
     bool CanSeePoint(const Map& map, const sf::Vector2f& point) const;
     void MarkHostileHost(Host* host) { m_knownHostileHost = host; }
+    Host* GetKnownHostileHost() const { return m_knownHostileHost; }
+    bool CanReport() const { return m_reportTimer <= 0.f; }
+    void MarkReportSent() { m_reportTimer = Config::MILITARY_REPORT_INTERVAL; }
+    void ReceiveReport(Host* host, const sf::Vector2f& position);
+    void ReceiveParasiteReport(const sf::Vector2f& position);
 
 protected:
     Config::EntityType GetEntityType() const override { return Config::EntityType::Military; }
@@ -62,6 +67,7 @@ private:
     float m_memoryTimer   = 0.f;
     float m_lastSeenDir   = 1.f;
     float m_scanTimer     = 0.f;
+    float m_reportTimer   = 0.f;
 
     bool m_isReloading      = false;
     bool m_hasTarget        = false;

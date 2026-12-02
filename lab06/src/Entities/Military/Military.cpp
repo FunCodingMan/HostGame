@@ -352,6 +352,27 @@ void Military::RememberPosition(const sf::Vector2f& position)
     m_scanTimer = 0.f;
 }
 
+void Military::ReceiveReport(Host* host, const sf::Vector2f& position)
+{
+    if (host == nullptr || IsDead() || IsPlayerControlled())
+    {
+        return;
+    }
+
+    m_knownHostileHost = host;
+    RememberPosition(position);
+}
+
+void Military::ReceiveParasiteReport(const sf::Vector2f& position)
+{
+    if (IsDead() || IsPlayerControlled())
+    {
+        return;
+    }
+
+    RememberPosition(position);
+}
+
 void Military::UpdateTimers(const GameContext& ctx)
 {
     m_weaponAnim.Update(ctx.dt);
@@ -396,6 +417,15 @@ void Military::UpdateTimers(const GameContext& ctx)
         {
             m_memoryTimer = 0.f;
             m_hasMemory = false;
+        }
+    }
+
+    if (m_reportTimer > 0.f)
+    {
+        m_reportTimer -= ctx.dt;
+        if (m_reportTimer <= 0.f)
+        {
+            m_reportTimer = 0.f;
         }
     }
 

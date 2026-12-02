@@ -44,6 +44,7 @@ private:
 
     void HandlePossession();
     void HandlePossessionWitnesses(Host* possessedHost);
+    void HandleMilitaryReports();
     void HandleEjection(const GameContext& ctx);
     void HandleItems(const GameContext& ctx);
     void UpdateHeartbeat();

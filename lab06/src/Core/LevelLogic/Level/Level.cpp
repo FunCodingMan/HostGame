@@ -109,6 +109,7 @@ void Level::Update(float dt, const LevelInput& input)
     HandleBullets();
     HandlePossession();
     HandleEjection(ctx);
+    HandleMilitaryReports();
     HandleItems(ctx);
     UpdateHeartbeat();
 
@@ -236,6 +237,81 @@ void Level::HandlePossessionWitnesses(Host* possessedHost)
         if (military->HasTarget() || military->CanSeePoint(m_map, possessionPos))
         {
             military->MarkHostileHost(possessedHost);
+        }
+    }
+}
+
+void Level::HandleMilitaryReports()
+{
+    bool reportingHost = m_currentHost != nullptr &&
+                         m_playerAvatar == m_currentHost &&
+                         !m_currentHost->IsDead();
+    bool reportingParasite = m_currentHost == nullptr &&
+                             m_playerAvatar == &m_parasite &&
+                             !m_parasite.IsDead();
+
+    if (!reportingHost && !reportingParasite)
+    {
+        return;
+    }
+
+    sf::Vector2f hostilePos = reportingHost ? m_currentHost->GetPosition()
+                                            : m_parasite.GetPosition();
+    float radiusSq = Config::MILITARY_REPORT_RADIUS * Config::MILITARY_REPORT_RADIUS;
+
+    for (auto& enemy : m_hosts)
+    {
+        Military* reporter = dynamic_cast<Military*>(enemy.get());
+        if (reporter == nullptr || reporter->IsDead() || reporter->IsPlayerControlled())
+        {
+            continue;
+        }
+
+        if (!reporter->HasTarget())
+        {
+            continue;
+        }
+
+        if (reportingHost && reporter->GetKnownHostileHost() != m_currentHost)
+        {
+            continue;
+        }
+
+        if (!reporter->CanReport())
+        {
+            continue;
+        }
+
+        reporter->MarkReportSent();
+        sf::Vector2f reporterPos = reporter->GetPosition();
+
+        for (auto& other : m_hosts)
+        {
+            if (other.get() == enemy.get() || other->IsDead() || other->IsPlayerControlled())
+            {
+                continue;
+            }
+
+            Military* ally = dynamic_cast<Military*>(other.get());
+            if (ally == nullptr)
+            {
+                continue;
+            }
+
+            sf::Vector2f delta = ally->GetPosition() - reporterPos;
+            if (delta.x * delta.x + delta.y * delta.y > radiusSq)
+            {
+                continue;
+            }
+
+            if (reportingHost)
+            {
+                ally->ReceiveReport(m_currentHost, hostilePos);
+            }
+            else
+            {
+                ally->ReceiveParasiteReport(hostilePos);
+            }
         }
     }
 }

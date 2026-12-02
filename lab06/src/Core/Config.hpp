@@ -266,8 +266,8 @@ namespace Config
     inline constexpr float DOOR_OPEN_FRAME_TIME  = 0.06f;
     inline constexpr int   DOOR_OPEN_FRAME_COUNT = 10;
 
-    inline constexpr float MILITARY_REPORT_RADIUS    = 64.f;
-    inline constexpr float MILITARY_REPORT_TIMEOUT   = 2.f;
+    inline constexpr float MILITARY_REPORT_RADIUS    = 240.f;
+    inline constexpr float MILITARY_REPORT_INTERVAL  = 2.f;
 
     inline constexpr float MILITARY_IDLE_FRAME_TIME  = 0.40f;
     inline constexpr float MILITARY_WALK_FRAME_TIME  = 0.12f;
