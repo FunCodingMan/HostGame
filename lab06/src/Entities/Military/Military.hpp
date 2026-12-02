@@ -37,10 +37,33 @@ protected:
     void OnEjected() override;
 
 private:
+    void InitGraphics();
+    void InitWeapon();
+
     void UpdateTimers(const GameContext& ctx);
+    void UpdateActionTimers(const GameContext& ctx);
+    void UpdateSearchTimers(const GameContext& ctx);
+    void UpdateReloadTimer(const GameContext& ctx);
+
+    bool IsHostileAvatar(const GameContext& ctx) const;
+    bool TryGetVisibleTarget(const GameContext& ctx, sf::Vector2f& targetPos) const;
+    void UpdateCombat(const GameContext& ctx, const sf::Vector2f& targetPos);
+    void AlertOnSight(const GameContext& ctx);
+    void UpdateWithoutTarget(const GameContext& ctx);
+    void UpdatePatrolOrReload(const GameContext& ctx);
+    void ReloadIfEmpty(const GameContext& ctx);
+    void ResetCombatState(float fireCooldown);
+
     void UpdatePatrol(const GameContext& ctx);
     void UpdateSearch(const GameContext& ctx, bool canMove);
     void UpdateSearchAim(const GameContext& ctx);
+    void BeginSearchScan(const GameContext& ctx);
+    void StopAndAimAtMemory();
+    sf::Vector2f GetScanTarget(const sf::Vector2f& eye) const;
+
+    bool IsSolidAt(const GameContext& ctx, float x, float y) const;
+    bool IsPathBlocked(const GameContext& ctx, int direction) const;
+
     void RememberPosition(const sf::Vector2f& position);
     void UpdateWeaponAim(sf::Vector2f point);
 

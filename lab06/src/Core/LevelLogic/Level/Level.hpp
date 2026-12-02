@@ -12,6 +12,7 @@
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
+class Military;
 
 enum class LevelResult { None, Completed, Failed };
 
@@ -41,16 +42,37 @@ public:
 private:
     void UpdateCamera(float dt, const LevelInput& input);
     sf::Vector2f MapMouseToWorld(const LevelInput& input) const;
+    GameContext BuildContext(float dt, const LevelInput& input);
+    void UpdateEntities(const GameContext& ctx);
+    void UpdateBulletManager(float dt);
+    void DrawHosts(sf::RenderWindow& window, bool dead);
+
+    void HandleBullets();
+    void HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds);
+    void HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds);
+    void PlayDamageSound(const LivingEntity& entity);
+    void PlayDeathSound(const Character& entity);
 
     void HandlePossession();
+    bool CanPossessHost() const;
+    void PossessHost(Host* host);
     void HandlePossessionWitnesses(Host* possessedHost);
+    bool IsPossessionWitness(const Military& military, const sf::Vector2f& position) const;
+
     void HandleMilitaryReports();
+    bool CanMilitaryReport(const Military* reporter, bool reportingHost) const;
+    void ReportToNearbyAllies(const Host* reporterOwner,
+                              const Military& reporter,
+                              Host* targetHost,
+                              const sf::Vector2f& targetPosition);
+
     void HandleEjection(const GameContext& ctx);
     void HandleItems(const GameContext& ctx);
     void UpdateHeartbeat();
     void CleanDeadEnemies();
+    bool CanRemoveHost(const Host& host) const;
+    void RemoveCollectedSyringes();
     void CheckEndConditions();
-    void HandleBullets();
 
     BulletManager m_bullets;
 

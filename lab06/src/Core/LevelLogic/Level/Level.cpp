@@ -74,37 +74,13 @@ sf::Vector2f Level::MapMouseToWorld(const LevelInput& input) const
 void Level::Update(float dt, const LevelInput& input)
 {
     m_stats.timeSpent += dt;
-
     m_map.Update(dt);
-
     UpdateCamera(dt, input);
 
-    GameContext ctx;
-    ctx.dt = dt;
-    ctx.mousePos = MapMouseToWorld(input);
-    ctx.levelMap = &m_map;
-    ctx.audio = m_audio;
-    ctx.playerAvatar = m_playerAvatar;
-    ctx.avatarIsParasite = (m_playerAvatar == &m_parasite);
-    ctx.bullets = &m_bullets;
+    GameContext ctx = BuildContext(dt, input);
 
-    m_parasite.Update(ctx);
-
-    for (auto& enemy : m_hosts)
-    {
-        enemy->Update(ctx);
-    }
-    for (auto& syringe : m_syringes)
-    {
-        syringe->Update(ctx);
-    }
-    
-    const std::vector<sf::Vector2i> brokenTiles = m_bullets.Update(dt, m_map);
-
-    if (!brokenTiles.empty())
-    {
-        m_audio->PlaySound(SOUND_ID_BREAK_GLASS);
-    }
+    UpdateEntities(ctx);
+    UpdateBulletManager(dt);
 
     HandleBullets();
     HandlePossession();
@@ -114,12 +90,46 @@ void Level::Update(float dt, const LevelInput& input)
     UpdateHeartbeat();
 
     CleanDeadEnemies();
-
-    m_syringes.erase(std::remove_if(m_syringes.begin(), m_syringes.end(),
-                                    [](const auto& s) { return s->IsCollected(); }),
-                     m_syringes.end());
-
+    RemoveCollectedSyringes();
     CheckEndConditions();
+}
+
+GameContext Level::BuildContext(float dt, const LevelInput& input)
+{
+    GameContext ctx;
+    ctx.dt = dt;
+    ctx.mousePos = MapMouseToWorld(input);
+    ctx.levelMap = &m_map;
+    ctx.audio = m_audio;
+    ctx.playerAvatar = m_playerAvatar;
+    ctx.avatarIsParasite = (m_playerAvatar == &m_parasite);
+    ctx.bullets = &m_bullets;
+    return ctx;
+}
+
+void Level::UpdateEntities(const GameContext& ctx)
+{
+    m_parasite.Update(ctx);
+
+    for (auto& enemy : m_hosts)
+    {
+        enemy->Update(ctx);
+    }
+
+    for (auto& syringe : m_syringes)
+    {
+        syringe->Update(ctx);
+    }
+}
+
+void Level::UpdateBulletManager(float dt)
+{
+    const std::vector<sf::Vector2i> brokenTiles = m_bullets.Update(dt, m_map);
+
+    if (!brokenTiles.empty())
+    {
+        m_audio->PlaySound(SOUND_ID_BREAK_GLASS);
+    }
 }
 
 void Level::HandleBullets()
@@ -133,88 +143,123 @@ void Level::HandleBullets()
 
         sf::FloatRect bulletBounds = BulletManager::GetBulletBounds(bullet);
 
-        if (!bullet.fromPlayer)
+        if (bullet.fromPlayer)
         {
-            if (m_playerAvatar != nullptr && !m_playerAvatar->IsDead() &&
-                bulletBounds.intersects(m_playerAvatar->GetBounds()))
-            {
-                m_playerAvatar->TakeDamage(bullet.damage);
-                bullet.active = false;
+            HandlePlayerBullet(bullet, bulletBounds);
+        }
+        else
+        {
+            HandleEnemyBullet(bullet, bulletBounds);
+        }
+    }
+}
 
-                if (!m_playerAvatar->IsDead())
-                {
-                    const char* sound = m_playerAvatar->GetDamageSound();
-                    if (sound != nullptr && m_audio->HasSound(sound))
-                    {
-                        m_audio->PlaySound(sound);
-                    }
-                }
-            }
+void Level::HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds)
+{
+    if (m_playerAvatar == nullptr || m_playerAvatar->IsDead() ||
+        !bounds.intersects(m_playerAvatar->GetBounds()))
+    {
+        return;
+    }
+
+    m_playerAvatar->TakeDamage(bullet.damage);
+    bullet.active = false;
+
+    if (!m_playerAvatar->IsDead())
+    {
+        PlayDamageSound(*m_playerAvatar);
+    }
+}
+
+void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
+{
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy->IsDead() || enemy.get() == m_currentHost)
+        {
             continue;
         }
 
-        for (auto& enemy : m_hosts)
+        if (!bounds.intersects(enemy->GetBounds()))
         {
-            if (enemy->IsDead() || enemy.get() == m_currentHost)
-            {
-                continue;
-            }
-
-            if (bulletBounds.intersects(enemy->GetBounds()))
-            {
-                bool wasDead = enemy->IsDead();
-                enemy->TakeDamage(bullet.damage);
-                bullet.active = false;
-
-                if (!wasDead && enemy->IsDead())
-                {
-                    const char* sound = enemy->GetDeathSound();
-                    if (m_audio->HasSound(sound))
-                    {
-                        m_audio->PlaySound(sound);
-                    }
-                }
-                else if (!wasDead)
-                {
-                    const char* sound = enemy->GetDamageSound();
-                    if (sound != nullptr && m_audio->HasSound(sound))
-                    {
-                        m_audio->PlaySound(sound);
-                    }
-                }
-                break;
-            }
+            continue;
         }
+
+        enemy->TakeDamage(bullet.damage);
+        bullet.active = false;
+
+        if (enemy->IsDead())
+        {
+            PlayDeathSound(*enemy);
+        }
+        else
+        {
+            PlayDamageSound(*enemy);
+        }
+
+        break;
+    }
+}
+
+void Level::PlayDamageSound(const LivingEntity& entity)
+{
+    const char* sound = entity.GetDamageSound();
+    if (sound != nullptr && m_audio->HasSound(sound))
+    {
+        m_audio->PlaySound(sound);
+    }
+}
+
+void Level::PlayDeathSound(const Character& entity)
+{
+    const char* sound = entity.GetDeathSound();
+    if (sound != nullptr && m_audio->HasSound(sound))
+    {
+        m_audio->PlaySound(sound);
     }
 }
 
 void Level::HandlePossession()
 {
-    if (m_playerAvatar != &m_parasite || !m_parasite.IsDashing())
+    if (!CanPossessHost())
+    {
         return;
+    }
 
     for (auto& enemy : m_hosts)
     {
-        if (!enemy->IsDead() && m_parasite.GetBounds().intersects(enemy->GetBounds()))
+        if (enemy->IsDead() || !m_parasite.GetBounds().intersects(enemy->GetBounds()))
         {
-            m_parasite.SetPlayerControlled(false);
-            m_parasite.ResetMovement();
-
-            enemy->SetPlayerControlled(true);
-            enemy->ResetDecayTimer();
-            enemy->OnPossessed();
-
-            m_playerAvatar = enemy.get();
-            m_currentHost = enemy.get();
-            m_timeInCurrentHost = 0.f;
-
-            HandlePossessionWitnesses(enemy.get());
-
-            m_stats.hostsPossessed++;
-            m_audio->PlaySound(SOUND_ID_HOST);
-            break;
+            continue;
         }
+
+        PossessHost(enemy.get());
+        break;
     }
+}
+
+bool Level::CanPossessHost() const
+{
+    return m_playerAvatar == &m_parasite && m_parasite.IsDashing();
+}
+
+void Level::PossessHost(Host* host)
+{
+    m_parasite.SetPlayerControlled(false);
+    m_parasite.ResetMovement();
+
+    host->SetPlayerControlled(true);
+    host->ResetDecayTimer();
+    host->OnPossessed();
+
+    m_playerAvatar = host;
+    m_currentHost = host;
+    m_timeInCurrentHost = 0.f;
+
+    HandlePossessionWitnesses(host);
+
+    m_stats.hostsPossessed++;
+    m_audio->PlaySound(SOUND_ID_HOST);
 }
 
 void Level::HandlePossessionWitnesses(Host* possessedHost)
@@ -229,16 +274,16 @@ void Level::HandlePossessionWitnesses(Host* possessedHost)
         }
 
         Military* military = dynamic_cast<Military*>(enemy.get());
-        if (military == nullptr)
-        {
-            continue;
-        }
-
-        if (military->HasTarget() || military->CanSeePoint(m_map, possessionPos))
+        if (military != nullptr && IsPossessionWitness(*military, possessionPos))
         {
             military->MarkHostileHost(possessedHost);
         }
     }
+}
+
+bool Level::IsPossessionWitness(const Military& military, const sf::Vector2f& position) const
+{
+    return military.HasTarget() || military.CanSeePoint(m_map, position);
 }
 
 void Level::HandleMilitaryReports()
@@ -255,63 +300,73 @@ void Level::HandleMilitaryReports()
         return;
     }
 
-    sf::Vector2f hostilePos = reportingHost ? m_currentHost->GetPosition()
-                                            : m_parasite.GetPosition();
-    float radiusSq = Config::MILITARY_REPORT_RADIUS * Config::MILITARY_REPORT_RADIUS;
+    Host* targetHost = reportingHost ? m_currentHost : nullptr;
+    sf::Vector2f targetPosition = reportingHost ? m_currentHost->GetPosition()
+                                                : m_parasite.GetPosition();
 
     for (auto& enemy : m_hosts)
     {
         Military* reporter = dynamic_cast<Military*>(enemy.get());
-        if (reporter == nullptr || reporter->IsDead() || reporter->IsPlayerControlled())
-        {
-            continue;
-        }
-
-        if (!reporter->HasTarget())
-        {
-            continue;
-        }
-
-        if (reportingHost && reporter->GetKnownHostileHost() != m_currentHost)
-        {
-            continue;
-        }
-
-        if (!reporter->CanReport())
+        if (!CanMilitaryReport(reporter, reportingHost))
         {
             continue;
         }
 
         reporter->MarkReportSent();
-        sf::Vector2f reporterPos = reporter->GetPosition();
+        ReportToNearbyAllies(enemy.get(), *reporter, targetHost, targetPosition);
+    }
+}
 
-        for (auto& other : m_hosts)
+bool Level::CanMilitaryReport(const Military* reporter, bool reportingHost) const
+{
+    if (reporter == nullptr || reporter->IsDead() || reporter->IsPlayerControlled())
+    {
+        return false;
+    }
+
+    if (!reporter->HasTarget() || !reporter->CanReport())
+    {
+        return false;
+    }
+
+    return !reportingHost || reporter->GetKnownHostileHost() == m_currentHost;
+}
+
+void Level::ReportToNearbyAllies(const Host* reporterOwner,
+                                 const Military& reporter,
+                                 Host* targetHost,
+                                 const sf::Vector2f& targetPosition)
+{
+    sf::Vector2f reporterPos = reporter.GetPosition();
+    float radius = Config::MILITARY_REPORT_RADIUS;
+    float radiusSq = radius * radius;
+
+    for (auto& other : m_hosts)
+    {
+        if (other.get() == reporterOwner || other->IsDead() || other->IsPlayerControlled())
         {
-            if (other.get() == enemy.get() || other->IsDead() || other->IsPlayerControlled())
-            {
-                continue;
-            }
+            continue;
+        }
 
-            Military* ally = dynamic_cast<Military*>(other.get());
-            if (ally == nullptr)
-            {
-                continue;
-            }
+        Military* ally = dynamic_cast<Military*>(other.get());
+        if (ally == nullptr)
+        {
+            continue;
+        }
 
-            sf::Vector2f delta = ally->GetPosition() - reporterPos;
-            if (delta.x * delta.x + delta.y * delta.y > radiusSq)
-            {
-                continue;
-            }
+        sf::Vector2f delta = ally->GetPosition() - reporterPos;
+        if (delta.x * delta.x + delta.y * delta.y > radiusSq)
+        {
+            continue;
+        }
 
-            if (reportingHost)
-            {
-                ally->ReceiveReport(m_currentHost, hostilePos);
-            }
-            else
-            {
-                ally->ReceiveParasiteReport(hostilePos);
-            }
+        if (targetHost != nullptr)
+        {
+            ally->ReceiveReport(targetHost, targetPosition);
+        }
+        else
+        {
+            ally->ReceiveParasiteReport(targetPosition);
         }
     }
 }
@@ -414,14 +469,39 @@ void Level::UpdateHeartbeat()
 
 void Level::CleanDeadEnemies()
 {
-    m_hosts.erase(std::remove_if(m_hosts.begin(), m_hosts.end(),
-                                 [this](const std::unique_ptr<Host>& enemy)
-                                 {
-                                     return enemy->IsDead() &&
-                                            enemy->GetCorpseTime() >= Config::CORPSE_LINGER_TIME &&
-                                            enemy.get() != m_currentHost;
-                                 }),
-                  m_hosts.end());
+    for (auto it = m_hosts.begin(); it != m_hosts.end(); )
+    {
+        if (CanRemoveHost(**it))
+        {
+            it = m_hosts.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+bool Level::CanRemoveHost(const Host& host) const
+{
+    return host.IsDead() &&
+           host.GetCorpseTime() >= Config::CORPSE_LINGER_TIME &&
+           &host != m_currentHost;
+}
+
+void Level::RemoveCollectedSyringes()
+{
+    for (auto it = m_syringes.begin(); it != m_syringes.end(); )
+    {
+        if ((*it)->IsCollected())
+        {
+            it = m_syringes.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
 }
 
 void Level::CheckEndConditions()
@@ -458,25 +538,23 @@ bool Level::IsAvatarInElevator() const
     return m_map.IsIntersectingWith(m_playerAvatar->GetBounds(), BlockNames::Elevator);
 }
 
+void Level::DrawHosts(sf::RenderWindow& window, bool dead)
+{
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy->IsDead() == dead)
+        {
+            enemy->Draw(window);
+        }
+    }
+}
+
 void Level::Draw(sf::RenderWindow& window)
 {
     m_map.Draw(window);
 
-    for (auto& enemy : m_hosts)
-    {
-        if (enemy->IsDead())
-        {
-            enemy->Draw(window);
-        }
-    }
-
-    for (auto& enemy : m_hosts)
-    {
-        if (!enemy->IsDead())
-        {
-            enemy->Draw(window);
-        }
-    }
+    DrawHosts(window, true);
+    DrawHosts(window, false);
 
     for (auto& syringe : m_syringes)
     {
@@ -487,6 +565,6 @@ void Level::Draw(sf::RenderWindow& window)
     {
         m_parasite.Draw(window);
     }
-    
+
     m_bullets.Draw(window);
 }
