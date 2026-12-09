@@ -10,8 +10,12 @@
 
 using namespace Config;
 
-ArmedHost::ArmedHost(float maxLife, sf::Vector2f position, float decayTime)
-    : Host(maxLife, position, decayTime)
+ArmedHost::ArmedHost(float maxLife,
+                     sf::Vector2f position,
+                     float decayTime,
+                     const WeaponConfig& weaponConfig)
+    : Host(maxLife, position, decayTime),
+      m_weaponState(weaponConfig)
 {
     m_stepSoundInterval = Config::HOST_STEP_SOUND_INTERVAL;
 }
@@ -56,7 +60,7 @@ void ArmedHost::UpdateControlled(const GameContext& ctx)
     SetLookDir(ctx.mousePos.x >= center.x ? 1 : -1);
     UpdateWeaponAim(ctx.mousePos);
 
-    if (m_ammo <= 0 && !m_isReloading)
+    if (m_weaponState.GetAmmo() <= 0 && !m_weaponState.IsReloading())
     {
         StartReload(ctx);
     }
@@ -125,12 +129,12 @@ void ArmedHost::UpdateCombat(const GameContext& ctx, const sf::Vector2f& targetP
         AlertOnSight(ctx);
     }
 
-    if (m_isReloading || m_reactionTimer > 0.f)
+    if (m_weaponState.IsReloading() || m_reactionTimer > 0.f)
     {
         return;
     }
 
-    if (m_ammo <= 0)
+    if (m_weaponState.GetAmmo() <= 0)
     {
         StartReload(ctx);
     }
@@ -169,7 +173,7 @@ void ArmedHost::UpdateWithoutTarget(const GameContext& ctx)
 
     if (m_hasMemory)
     {
-        UpdateSearch(ctx, !m_isReloading);
+        UpdateSearch(ctx, !m_weaponState.IsReloading());
     }
     else
     {
@@ -181,7 +185,7 @@ void ArmedHost::UpdateWithoutTarget(const GameContext& ctx)
 
 void ArmedHost::ReloadIfEmpty(const GameContext& ctx)
 {
-    if (m_ammo <= 0 && !m_isReloading)
+    if (m_weaponState.GetAmmo() <= 0 && !m_weaponState.IsReloading())
     {
         StartReload(ctx);
     }
@@ -356,7 +360,7 @@ void ArmedHost::UpdateTimers(const GameContext& ctx)
 {
     UpdateActionTimers(ctx);
     UpdateSearchTimers(ctx);
-    UpdateReloadTimer(ctx);
+    UpdateWeaponState(ctx);
 }
 
 void ArmedHost::UpdateActionTimers(const GameContext& ctx)
@@ -366,11 +370,6 @@ void ArmedHost::UpdateActionTimers(const GameContext& ctx)
     if (m_weaponAnim.Current() == "shoot" && m_weaponAnim.IsFinished())
     {
         m_weaponAnim.Play("idle");
-    }
-
-    if (m_fireTimer > 0.f)
-    {
-        m_fireTimer -= ctx.dt;
     }
 
     if (m_reactionTimer > 0.f)
@@ -419,23 +418,15 @@ void ArmedHost::UpdateSearchTimers(const GameContext& ctx)
     }
 }
 
-void ArmedHost::UpdateReloadTimer(const GameContext& ctx)
+void ArmedHost::UpdateWeaponState(const GameContext& ctx)
 {
-    if (!m_isReloading)
-    {
-        return;
-    }
+    bool wasReloading = m_weaponState.IsReloading();
+    m_weaponState.Update(ctx.dt);
 
-    m_reloadTimer -= ctx.dt;
-    if (m_reloadTimer <= 0.f)
+    if (wasReloading && !m_weaponState.IsReloading() &&
+        m_stateManager.GetState() == EntityState::Reload)
     {
-        m_isReloading = false;
-        m_ammo = GetMaxAmmo();
-
-        if (m_stateManager.GetState() == EntityState::Reload)
-        {
-            m_stateManager.SetState(EntityState::Idle);
-        }
+        m_stateManager.SetState(EntityState::Idle);
     }
 }
 
@@ -468,28 +459,39 @@ sf::Vector2f ArmedHost::GetViewDirection() const
 
 void ArmedHost::TryFire(const GameContext& ctx, bool fromPlayer)
 {
-    if (m_isReloading || m_fireTimer > 0.f || m_ammo <= 0 || ctx.bullets == nullptr)
+    if (ctx.bullets == nullptr || !m_weaponState.ConsumeShot())
     {
         return;
     }
 
-    --m_ammo;
-    m_fireTimer   = Config::MILITARY_FIRE_INTERVAL;
+    const WeaponConfig& weapon = m_weaponState.GetConfig();
+
     m_attackTimer = GetAttackStateTime();
     m_stateManager.SetState(EntityState::Attack);
     m_weaponAnim.Play("shoot", true);
 
-    float radians = m_aimAngle / Config::RAD_TO_DEG;
-    sf::Vector2f direction(std::cos(radians), std::sin(radians));
     sf::Vector2f muzzlePosition = GetMuzzlePosition();
 
-    ctx.bullets->Spawn(muzzlePosition, direction,
-                       Config::MILITARY_SHOT_DAMAGE, fromPlayer);
+    for (int i = 0; i < weapon.pellets; ++i)
+    {
+        float angleOffset = 0.f;
+        if (weapon.pellets > 1 && weapon.spreadAngleDeg > 0.f)
+        {
+            float t = static_cast<float>(i) / static_cast<float>(weapon.pellets - 1);
+            angleOffset = -weapon.spreadAngleDeg * 0.5f + weapon.spreadAngleDeg * t;
+        }
 
-    if (ctx.noises != nullptr)
+        float radians = (m_aimAngle + angleOffset) / Config::RAD_TO_DEG;
+        sf::Vector2f direction(std::cos(radians), std::sin(radians));
+
+        ctx.bullets->Spawn(muzzlePosition, direction,
+                           weapon.damagePerPellet, fromPlayer);
+    }
+
+    if (ctx.noises != nullptr && weapon.noiseRadius > 0.f)
     {
         ctx.noises->push_back({muzzlePosition,
-                               Config::MILITARY_GUNSHOT_HEARING_RADIUS,
+                               weapon.noiseRadius,
                                NoiseType::Gunshot,
                                this,
                                fromPlayer});
@@ -513,13 +515,11 @@ void ArmedHost::TryFire(const GameContext& ctx, bool fromPlayer)
 
 void ArmedHost::StartReload(const GameContext& ctx)
 {
-    if (m_isReloading || m_ammo >= GetMaxAmmo())
+    if (!m_weaponState.StartReload())
     {
         return;
     }
 
-    m_isReloading = true;
-    m_reloadTimer = Config::MILITARY_RELOAD_TIME;
     m_stateManager.SetState(EntityState::Reload);
 
     if (ctx.audio != nullptr && ctx.audio->HasSound(Config::SOUND_ID_RELOAD))
@@ -547,7 +547,7 @@ void ArmedHost::ResetCombatState(float fireCooldown)
     m_reactionTimer = 0.f;
     m_attackTimer   = 0.f;
     m_alertTimer    = 0.f;
-    m_fireTimer     = fireCooldown;
+    m_weaponState.SetFireCooldown(fireCooldown);
 }
 
 sf::Vector2f ArmedHost::GetEyePosition() const

@@ -8,16 +8,13 @@
 
 using namespace Config;
 
-namespace
-{
-bool IsWithinRadius(const sf::Vector2f& first,
-                    const sf::Vector2f& second,
-                    float radius)
+static bool IsWithinRadius(const sf::Vector2f& first,
+                           const sf::Vector2f& second,
+                           float radius)
 {
     float dx = first.x - second.x;
     float dy = first.y - second.y;
     return dx * dx + dy * dy <= radius * radius;
-}
 }
 
 Level::Level()

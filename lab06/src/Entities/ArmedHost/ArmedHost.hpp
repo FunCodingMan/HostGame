@@ -3,6 +3,7 @@
 #include <string>
 #include "Core/Config.hpp"
 #include "Entities/Host/Host.hpp"
+#include "Entities/Weapon/WeaponState.hpp"
 
 class Map;
 struct NoiseEvent;
@@ -10,13 +11,16 @@ struct NoiseEvent;
 class ArmedHost : public Host
 {
 public:
-    ArmedHost(float maxLife, sf::Vector2f position, float decayTime);
+    ArmedHost(float maxLife,
+              sf::Vector2f position,
+              float decayTime,
+              const WeaponConfig& weaponConfig);
 
     void Draw(sf::RenderWindow& window) override;
 
-    int  GetAmmo()      const { return m_ammo; }
-    virtual int GetMaxAmmo() const { return Config::MILITARY_AMMO; }
-    bool IsReloading()  const { return m_isReloading; }
+    int  GetAmmo()      const { return m_weaponState.GetAmmo(); }
+    int  GetMaxAmmo()   const { return m_weaponState.GetMaxAmmo(); }
+    bool IsReloading()  const { return m_weaponState.IsReloading(); }
     bool HasTarget()    const { return m_hasTarget; }
 
     bool CanSeePoint(const Map& map, const sf::Vector2f& point) const;
@@ -57,6 +61,8 @@ protected:
     virtual float GetAlertStateTime() const { return Config::MILITARY_ALERT_STATE_TIME; }
     virtual float GetReportInterval() const { return Config::MILITARY_REPORT_INTERVAL; }
 
+    const WeaponConfig& GetWeaponConfig() const { return m_weaponState.GetConfig(); }
+
     virtual void UpdateIdleBehavior(const GameContext& ctx) = 0;
     virtual void UpdateCombatMovement(const GameContext& ctx,
                                       const sf::Vector2f& targetPos) = 0;
@@ -69,7 +75,7 @@ private:
     void UpdateTimers(const GameContext& ctx);
     void UpdateActionTimers(const GameContext& ctx);
     void UpdateSearchTimers(const GameContext& ctx);
-    void UpdateReloadTimer(const GameContext& ctx);
+    void UpdateWeaponState(const GameContext& ctx);
 
     bool IsHostileAvatar(const GameContext& ctx) const;
     bool TryGetVisibleTarget(const GameContext& ctx, sf::Vector2f& targetPos) const;
@@ -106,10 +112,10 @@ private:
     float m_weaponGripX = 0.f;
     int m_weaponFrameWidth = 0;
 
+    WeaponState m_weaponState;
+
     float m_aimAngle    = 0.f;
     float m_reactionTimer = 0.f;
-    float m_fireTimer     = 0.f;
-    float m_reloadTimer   = 0.f;
     float m_attackTimer   = 0.f;
     float m_alertTimer    = 0.f;
     float m_memoryTimer   = 0.f;
@@ -117,7 +123,6 @@ private:
     float m_scanTimer     = 0.f;
     float m_reportTimer   = 0.f;
 
-    bool m_isReloading      = false;
     bool m_hasTarget        = false;
     bool m_wasSeen          = false;
     bool m_hasMemory        = false;
@@ -126,6 +131,4 @@ private:
     sf::Vector2f m_memoryPos{0.f, 0.f};
 
     Host* m_knownHostileHost = nullptr;
-
-    int m_ammo = Config::MILITARY_AMMO;
 };

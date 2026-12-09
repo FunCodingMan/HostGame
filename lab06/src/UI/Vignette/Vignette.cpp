@@ -3,12 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
-namespace
-{
-    constexpr unsigned TEXTURE_SIZE = 256;
-    constexpr float INNER_RADIUS = 0.55f;
-    constexpr float OUTER_RADIUS = 1.0f;
-}
+static constexpr unsigned TEXTURE_SIZE = 256;
+static constexpr float INNER_RADIUS = 0.55f;
+static constexpr float OUTER_RADIUS = 1.0f;
 
 void Vignette::Init(sf::Vector2u windowSize)
 {

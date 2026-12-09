@@ -6,8 +6,25 @@
 using namespace Config;
 using namespace StringUtils;
 
+static WeaponConfig MakeMilitaryWeaponConfig()
+{
+    WeaponConfig config;
+    config.pellets = 1;
+    config.damagePerPellet = Config::MILITARY_SHOT_DAMAGE;
+    config.spreadAngleDeg = 0.f;
+    config.fireInterval = Config::MILITARY_FIRE_INTERVAL;
+    config.maxAmmo = Config::MILITARY_AMMO;
+    config.reloadMode = WeaponReloadMode::Full;
+    config.fullReloadTime = Config::MILITARY_RELOAD_TIME;
+    config.noiseRadius = Config::MILITARY_GUNSHOT_HEARING_RADIUS;
+    return config;
+}
+
 Military::Military(sf::Vector2f position)
-    : ArmedHost(Config::MILITARY_MAX_HEALTH, position, Config::MILITARY_DECAY_TIME)
+    : ArmedHost(Config::MILITARY_MAX_HEALTH,
+                position,
+                Config::MILITARY_DECAY_TIME,
+                MakeMilitaryWeaponConfig())
 {
     m_accel     = Config::MILITARY_ACCEL;
     m_friction  = Config::MILITARY_FRICTION;
