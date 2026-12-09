@@ -4,6 +4,7 @@
 #include "Entities/Host/Host.hpp"
 #include "Entities/Scientist/Scientist.hpp"
 #include "Entities/Military/Military.hpp"
+#include "Entities/Security/Security.hpp"
 #include "Entities/Items/Syringe/Syringe.hpp"
 #include <fstream>
 #include <sstream>
@@ -68,6 +69,10 @@ void LevelLoader::LoadEnemies(const std::string& path,
         else if (type == "Military")
         {
             enemy = std::make_unique<Military>(pos);
+        }
+        else if (type == "Security")
+        {
+            enemy = std::make_unique<Security>(pos);
         }
         else
         {

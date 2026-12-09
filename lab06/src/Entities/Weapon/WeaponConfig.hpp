@@ -17,7 +17,4 @@ struct WeaponConfig
     float fullReloadTime = 2.f;
     float shellReloadTime = 0.45f;
     float noiseRadius = 0.f;
-    float recoilImpulse = 0.f;
-    float recoilKickDeg = 0.f;
-    float recoilRecovery = 0.f;
 };

@@ -90,7 +90,7 @@ namespace Config
     inline constexpr float PARASITE_FRICTION = 2000.f;
     inline constexpr float PARASITE_GRAVITY = 2500.f;
     inline constexpr float PARASITE_JUMP_FORCE = 1000.f;
-    inline constexpr float PARASITE_MAX_HEALTH = 5.f;
+    inline constexpr float PARASITE_MAX_HEALTH = 2000.f;
     inline constexpr float PARASITE_DANGER_HEALTH = 2.f;
     inline constexpr float MAX_FALL_SPEED = 1000.f;
     inline constexpr int PARASITE_FRAME_W = 16;
@@ -276,6 +276,54 @@ namespace Config
     inline constexpr float MILITARY_SHOOT_FRAME_TIME = 0.06f;
     inline constexpr float MILITARY_DEATH_FRAME_TIME = 0.3f;
     inline constexpr float MILITARY_WALK_THRESHOLD   = 15.f;
+
+    inline constexpr float SECURITY_SCALE            = 2.0f;
+    inline constexpr int   SECURITY_FRAME_W          = 16;
+    inline constexpr int   SECURITY_FRAME_H          = 32;
+    inline constexpr float SECURITY_HITBOX_LEFT      = 11.f;
+    inline constexpr float SECURITY_HITBOX_RIGHT     = 8.f;
+    inline constexpr float SECURITY_HITBOX_TOP       = 26.f;
+    inline constexpr float SECURITY_HITBOX_BOTTOM    = 32.f;
+
+    inline constexpr float SECURITY_RUN_SPEED        = 165.f;
+    inline constexpr float SECURITY_ACCEL            = 1500.f;
+    inline constexpr float SECURITY_FRICTION         = 2000.f;
+    inline constexpr float SECURITY_GRAVITY          = 3500.f;
+    inline constexpr float SECURITY_JUMP_FORCE       = 1000.f;
+    inline constexpr float SECURITY_MAX_HEALTH       = 4.f;
+    inline constexpr float SECURITY_DECAY_TIME       = 12.f;
+
+    inline constexpr float SECURITY_VIEW_RANGE       = 360.f;
+    inline constexpr float SECURITY_FOV_COSINE       = 0.2f;
+    inline constexpr float SECURITY_REACTION_TIME    = 0.45f;
+    inline constexpr float SECURITY_SEARCH_SPEED     = 100.f;
+    inline constexpr float SECURITY_ATTACK_STATE_TIME = 0.35f;
+    inline constexpr float SECURITY_ALERT_STATE_TIME  = 0.6f;
+    inline constexpr float SECURITY_REPORT_INTERVAL   = 2.5f;
+    inline constexpr float SECURITY_REPORT_RADIUS     = 250.f;
+
+    inline constexpr int   SECURITY_AMMO              = 5;
+    inline constexpr int   SECURITY_PELLETS           = 6;
+    inline constexpr float SECURITY_SHOT_DAMAGE       = 0.5f;
+    inline constexpr float SECURITY_SPREAD_ANGLE_DEG  = 18.f;
+    inline constexpr float SECURITY_FIRE_INTERVAL     = 0.9f;
+    inline constexpr float SECURITY_SHELL_RELOAD_TIME = 0.45f;
+    inline constexpr float SECURITY_GUNSHOT_HEARING_RADIUS = 800.f;
+
+    inline constexpr float SECURITY_WEAPON_SHOULDER_X = -4.f;
+    inline constexpr float SECURITY_WEAPON_SHOULDER_Y = -7.f;
+    inline constexpr float SECURITY_WEAPON_SCALE      = 2.f;
+    inline constexpr int   SECURITY_WEAPON_FRAME_W    = 20;
+    inline constexpr int   SECURITY_WEAPON_FRAME_H    = 5;
+    inline constexpr float SECURITY_WEAPON_GRIP_X     = 5.f;
+    inline constexpr float SECURITY_WEAPON_SHOOT_FRAME_TIME = 0.08f;
+
+    inline constexpr float SECURITY_IDLE_FRAME_TIME  = 0.40f;
+    inline constexpr float SECURITY_IDLE_SCAN_INTERVAL = 4.0f;
+    inline constexpr float SECURITY_WALK_FRAME_TIME  = 0.12f;
+    inline constexpr float SECURITY_SHOOT_FRAME_TIME = 0.08f;
+    inline constexpr float SECURITY_DEATH_FRAME_TIME = 0.3f;
+
     inline constexpr float HOST_STEP_SOUND_INTERVAL = 1.45f;
 
     inline constexpr float HOST_DANGER_THRESHOLD   = 3.f;

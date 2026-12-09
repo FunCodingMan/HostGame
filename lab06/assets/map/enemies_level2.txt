@@ -1,4 +1,4 @@
-# <Type: Scientist|Military> <x> <y> [decay]
+# <Type: Scientist|Security> <x> <y> [decay]
 Scientist 416 286
 Scientist 600 400
 Scientist 800 400
@@ -8,15 +8,15 @@ Scientist 800 400
 Scientist 416 286
 Scientist 600 400
 Scientist 800 400
-Military 1184 400
-Military 544 528
-Military 1100 400
-Military 570 528
-Military 1200 400
-Military 530 528
-Military 1190 400
-Military 501 528
-Military 1188 400
-Military 505 528
-Military 1180 400
-Military 510 528
+Security 1184 400
+Security 544 528
+Security 1100 400
+Security 570 528
+Security 1200 400
+Security 530 528
+Security 1190 400
+Security 501 528
+Security 1188 400
+Security 505 528
+Security 1180 400
+Security 510 528
