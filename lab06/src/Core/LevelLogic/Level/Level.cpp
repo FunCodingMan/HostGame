@@ -36,15 +36,18 @@ void Level::Load(const std::string& name, SoundManager& audio)
 
     m_hosts.clear();
     m_syringes.clear();
+    m_armorPlates.clear();
     m_bullets.Clear();
 
     LevelLoader::LoadEnemies("../assets/map/enemies_" + name + ".txt", m_hosts, m_map);
     LevelLoader::LoadSyringes("../assets/map/syringes_" + name + ".txt", m_syringes, m_map);
+    LevelLoader::LoadArmorPlates("../assets/map/armor_" + name + ".txt", m_armorPlates, m_map);
 
     m_parasite.SetPlayerControlled(true);
     m_playerAvatar = &m_parasite;
     m_currentHost = nullptr;
     m_timeInCurrentHost = 0.f;
+    m_armorCharges = 0;
 }
 
 void Level::UpdateCamera(float dt, const LevelInput& input)
@@ -102,7 +105,7 @@ void Level::Update(float dt, const LevelInput& input)
     UpdateHeartbeat();
 
     CleanDeadEnemies();
-    RemoveCollectedSyringes();
+    RemoveCollectedItems();
     CheckEndConditions();
 }
 
@@ -134,6 +137,11 @@ void Level::UpdateEntities(const GameContext& ctx)
     for (auto& syringe : m_syringes)
     {
         syringe->Update(ctx);
+    }
+
+    for (auto& armorPlate : m_armorPlates)
+    {
+        armorPlate->Update(ctx);
     }
 }
 
@@ -257,6 +265,13 @@ void Level::HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds)
     if (m_playerAvatar == nullptr || m_playerAvatar->IsDead() ||
         !bounds.intersects(m_playerAvatar->GetBounds()))
     {
+        return;
+    }
+
+    if (m_armorCharges > 0)
+    {
+        --m_armorCharges;
+        bullet.active = false;
         return;
     }
 
@@ -537,6 +552,23 @@ void Level::HandleItems(const GameContext& ctx)
             }
         }
     }
+
+    for (auto& armorPlate : m_armorPlates)
+    {
+        if (armorPlate->IsCollected())
+            continue;
+
+        if (m_armorCharges >= Config::ARMOR_PLATE_MAX_CHARGES)
+            continue;
+
+        if (m_playerAvatar->GetBounds().intersects(armorPlate->GetBounds()))
+        {
+            armorPlate->Collect();
+            m_armorCharges = std::min(m_armorCharges + 1,
+                                      Config::ARMOR_PLATE_MAX_CHARGES);
+            ctx.audio->PlaySound(SOUND_ID_COLLECT);
+        }
+    }
 }
 
 bool Level::IsInDanger() const
@@ -588,13 +620,25 @@ bool Level::CanRemoveHost(const Host& host) const
            &host != m_currentHost;
 }
 
-void Level::RemoveCollectedSyringes()
+void Level::RemoveCollectedItems()
 {
     for (auto it = m_syringes.begin(); it != m_syringes.end(); )
     {
         if ((*it)->IsCollected())
         {
             it = m_syringes.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
+    for (auto it = m_armorPlates.begin(); it != m_armorPlates.end(); )
+    {
+        if ((*it)->IsCollected())
+        {
+            it = m_armorPlates.erase(it);
         }
         else
         {
@@ -658,6 +702,11 @@ void Level::Draw(sf::RenderWindow& window)
     for (auto& syringe : m_syringes)
     {
         syringe->Draw(window);
+    }
+
+    for (auto& armorPlate : m_armorPlates)
+    {
+        armorPlate->Draw(window);
     }
 
     if (m_parasite.IsPlayerControlled())

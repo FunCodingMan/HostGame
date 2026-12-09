@@ -7,6 +7,7 @@
 class Map;
 class Host;
 class Syringe;
+class ArmorPlate;
 
 class LevelLoader
 {
@@ -19,6 +20,17 @@ public:
                              std::vector<std::unique_ptr<Syringe>>& out,
                              const Map& map);
 
+    static void LoadArmorPlates(const std::string& path,
+                                std::vector<std::unique_ptr<ArmorPlate>>& out,
+                                const Map& map);
+
 private:
+    template <typename ItemType>
+    static void LoadItems(const std::string& path,
+                          std::vector<std::unique_ptr<ItemType>>& out,
+                          const Map& map,
+                          float hitboxSize,
+                          const char* itemName);
+
     static bool IsBoundsBlocked(const Map& map, const sf::FloatRect& bounds);
 };

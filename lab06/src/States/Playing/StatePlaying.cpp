@@ -84,6 +84,7 @@ void StatePlaying::UpdateHUD(float dt)
 {
     LivingEntity* avatar = m_level.GetAvatar();
     m_floatingHud.SetPosition(avatar->GetPosition());
+    m_floatingHud.UpdateArmor(m_level.GetArmorCharges());
 
     sf::String avatarName =
         avatar->GetProperties().GetSfString("name", ToSfStringFromUtf8("Неизвестный"));

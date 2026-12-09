@@ -6,6 +6,7 @@
 #include "Entities/Military/Military.hpp"
 #include "Entities/Security/Security.hpp"
 #include "Entities/Items/Syringe/Syringe.hpp"
+#include "Entities/Items/ArmorPlate/ArmorPlate.hpp"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -96,18 +97,21 @@ void LevelLoader::LoadEnemies(const std::string& path,
     }
 }
 
-void LevelLoader::LoadSyringes(const std::string& path,
-                               std::vector<std::unique_ptr<Syringe>>& out,
-                               const Map& map)
+template <typename ItemType>
+void LevelLoader::LoadItems(const std::string& path,
+                            std::vector<std::unique_ptr<ItemType>>& out,
+                            const Map& map,
+                            float hitboxSize,
+                            const char* itemName)
 {
     std::ifstream file(path);
     if (!file.is_open())
     {
-        std::cerr << "[LevelLoader] Cannot open syringes file '" << path << "'\n";
+        std::cerr << "[LevelLoader] Cannot open items file '" << path << "'\n";
         return;
     }
 
-    const float half = Config::SYRINGE_HITBOX_SIZE / 2.f;
+    const float half = hitboxSize / 2.f;
     std::string line;
     int lineNum = 0;
     while (std::getline(file, line)) {
@@ -123,17 +127,29 @@ void LevelLoader::LoadSyringes(const std::string& path,
             continue;
         }
 
-        sf::FloatRect bounds(x - half, y - half,
-                             Config::SYRINGE_HITBOX_SIZE,
-                             Config::SYRINGE_HITBOX_SIZE);
+        sf::FloatRect bounds(x - half, y - half, hitboxSize, hitboxSize);
         if (IsBoundsBlocked(map, bounds))
         {
             std::cerr << "[LevelLoader] " << path << ":" << lineNum
-                      << " cannot spawn syringe at (" << x << "," << y
+                      << " cannot spawn " << itemName << " at (" << x << "," << y
                       << "): hitbox overlaps a solid tile\n";
             continue;
         }
 
-        out.push_back(std::make_unique<Syringe>(sf::Vector2f(x, y)));
+        out.push_back(std::make_unique<ItemType>(sf::Vector2f(x, y)));
     }
+}
+
+void LevelLoader::LoadSyringes(const std::string& path,
+                               std::vector<std::unique_ptr<Syringe>>& out,
+                               const Map& map)
+{
+    LoadItems(path, out, map, Config::SYRINGE_HITBOX_SIZE, "syringe");
+}
+
+void LevelLoader::LoadArmorPlates(const std::string& path,
+                                  std::vector<std::unique_ptr<ArmorPlate>>& out,
+                                  const Map& map)
+{
+    LoadItems(path, out, map, Config::ARMOR_PLATE_HITBOX_SIZE, "armor plate");
 }

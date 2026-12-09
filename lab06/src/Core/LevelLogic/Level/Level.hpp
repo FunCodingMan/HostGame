@@ -10,6 +10,7 @@
 #include "Entities/Parasite/Parasite.hpp"
 #include "Entities/Host/Host.hpp"
 #include "Entities/Items/Syringe/Syringe.hpp"
+#include "Entities/Items/ArmorPlate/ArmorPlate.hpp"
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
@@ -37,6 +38,7 @@ public:
     const Parasite& GetParasite() const { return m_parasite; }
     LevelResult GetResult() const { return m_result; }
     const LevelStats& GetStats() const { return m_stats; }
+    int GetArmorCharges() const { return m_armorCharges; }
     bool IsAvatarInElevator() const;
     bool IsInDanger() const;
 
@@ -76,7 +78,7 @@ private:
     void UpdateHeartbeat();
     void CleanDeadEnemies();
     bool CanRemoveHost(const Host& host) const;
-    void RemoveCollectedSyringes();
+    void RemoveCollectedItems();
     void CheckEndConditions();
 
     BulletManager m_bullets;
@@ -85,12 +87,14 @@ private:
     Map m_map;
     Camera m_camera;
     Parasite m_parasite;
-    std::vector<std::unique_ptr<Host>>    m_hosts;
-    std::vector<std::unique_ptr<Syringe>> m_syringes;
+    std::vector<std::unique_ptr<Host>>        m_hosts;
+    std::vector<std::unique_ptr<Syringe>>     m_syringes;
+    std::vector<std::unique_ptr<ArmorPlate>>  m_armorPlates;
 
     LivingEntity* m_playerAvatar = nullptr;
     Host* m_currentHost = nullptr;
     float m_timeInCurrentHost = 0.f;
+    int m_armorCharges = 0;
 
     LevelStats m_stats;
     LevelResult m_result = LevelResult::None;

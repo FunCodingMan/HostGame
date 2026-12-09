@@ -137,6 +137,14 @@ namespace Config
     inline constexpr float SYRINGE_FLOAT_SPEED = 4.f;
     inline constexpr float SYRINGE_FLOAT_AMPLITUDE = 5.f;
 
+    inline constexpr float ARMOR_PLATE_HITBOX_SIZE = 24.f;
+    inline constexpr float ARMOR_PLATE_FLOAT_SPEED = 4.f;
+    inline constexpr float ARMOR_PLATE_FLOAT_AMPLITUDE = 5.f;
+    inline constexpr int   ARMOR_PLATE_MAX_CHARGES = 3;
+    inline constexpr float ARMOR_HUD_SCALE = 0.5f;
+    inline constexpr float ARMOR_HUD_SPACING = 14.f;
+    inline constexpr float ARMOR_HUD_OFFSET_Y = 66.f;
+
     inline constexpr float CAMERA_LERP_FACTOR = 5.0f;
     inline constexpr float CAMERA_ZOOM = 1.5f;
     inline constexpr float CAMERA_LOOK_STRENGTH = 0.4f;
