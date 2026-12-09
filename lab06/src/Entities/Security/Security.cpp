@@ -79,9 +79,13 @@ void Security::InitGraphics()
 
 void Security::UpdateIdleBehavior(const GameContext& ctx)
 {
-    if (!m_isOnGround)
+    if (!m_isOnGround || IsReloading())
     {
         m_velocity.x = 0.f;
+
+        sf::Vector2f forward = GetEyePosition();
+        forward.x += static_cast<float>(m_lookDir) * 100.f;
+        UpdateWeaponAim(forward);
         return;
     }
 

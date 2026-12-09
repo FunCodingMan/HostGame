@@ -306,8 +306,8 @@ namespace Config
     inline constexpr int   SECURITY_PELLETS           = 6;
     inline constexpr float SECURITY_SHOT_DAMAGE       = 0.5f;
     inline constexpr float SECURITY_SPREAD_ANGLE_DEG  = 18.f;
-    inline constexpr float SECURITY_FIRE_INTERVAL     = 0.9f;
-    inline constexpr float SECURITY_SHELL_RELOAD_TIME = 0.45f;
+    inline constexpr float SECURITY_FIRE_INTERVAL     = 0.6f;
+    inline constexpr float SECURITY_SHELL_RELOAD_TIME = 0.8f;
     inline constexpr float SECURITY_GUNSHOT_HEARING_RADIUS = 800.f;
 
     inline constexpr float SECURITY_WEAPON_SHOULDER_X = -4.f;

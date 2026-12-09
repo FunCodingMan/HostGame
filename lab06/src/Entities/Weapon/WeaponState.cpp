@@ -8,7 +8,17 @@ WeaponState::WeaponState(const WeaponConfig& config)
 
 bool WeaponState::CanFire() const
 {
-    return !m_isReloading && m_ammo > 0 && m_fireTimer <= 0.f;
+    if (m_ammo <= 0 || m_fireTimer > 0.f)
+    {
+        return false;
+    }
+
+    if (!m_isReloading)
+    {
+        return true;
+    }
+
+    return m_config.reloadMode == WeaponReloadMode::Shell;
 }
 
 bool WeaponState::ConsumeShot()
@@ -16,6 +26,12 @@ bool WeaponState::ConsumeShot()
     if (!CanFire())
     {
         return false;
+    }
+
+    if (m_isReloading)
+    {
+        m_isReloading = false;
+        m_reloadTimer = 0.f;
     }
 
     --m_ammo;
