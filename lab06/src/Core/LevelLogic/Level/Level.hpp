@@ -13,7 +13,7 @@
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
-class Military;
+class ArmedHost;
 
 enum class LevelResult { None, Completed, Failed };
 
@@ -61,12 +61,12 @@ private:
     bool CanPossessHost() const;
     void PossessHost(Host* host);
     void HandlePossessionWitnesses(Host* possessedHost);
-    bool IsPossessionWitness(const Military& military, const sf::Vector2f& position) const;
+    bool IsPossessionWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const;
 
-    void HandleMilitaryReports();
-    bool CanMilitaryReport(const Military* reporter, bool reportingHost) const;
+    void HandleArmedReports();
+    bool CanArmedReport(const ArmedHost* reporter, bool reportingHost) const;
     void ReportToNearbyAllies(const Host* reporterOwner,
-                              const Military& reporter,
+                              const ArmedHost& reporter,
                               Host* targetHost,
                               const sf::Vector2f& targetPosition);
 

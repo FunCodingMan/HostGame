@@ -3,7 +3,7 @@
 #include "Core/Debug/DebugOverlay/DebugOverlay.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Utils/StringUtils/StringUtils.hpp"
-#include "Entities/Military/Military.hpp"
+#include "Entities/ArmedHost/ArmedHost.hpp"
 #include "States/GameOver/StateGameOver.hpp"
 #include "States/Pause/StatePause.hpp"
 #include "States/Victory/StateVictory.hpp"
@@ -92,11 +92,11 @@ void StatePlaying::UpdateHUD(float dt)
 
     if (host != nullptr && avatar == host)
     {
-        Military* military = dynamic_cast<Military*>(host);
+        ArmedHost* armedHost = dynamic_cast<ArmedHost*>(host);
 
-        if (military != nullptr)
-            m_floatingHud.UpdateAmmo(military->GetAmmo(), Config::MILITARY_AMMO,
-                                     military->IsReloading(), dt);
+        if (armedHost != nullptr)
+            m_floatingHud.UpdateAmmo(armedHost->GetAmmo(), armedHost->GetMaxAmmo(),
+                                     armedHost->IsReloading(), dt);
         else
             m_floatingHud.HideAmmo();
 
@@ -104,7 +104,7 @@ void StatePlaying::UpdateHUD(float dt)
         {
             sf::String hint = ToSfStringFromUtf8("Носитель: ") + avatarName;
 
-            if (military != nullptr)
+            if (armedHost != nullptr)
             {
                 hint += ToSfStringFromUtf8("\nЛКМ: Огонь | ПКМ: Высвободиться");
             }

@@ -3,7 +3,7 @@
 #include "Core/LevelLoader/LevelLoader.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Sound/SoundManager/SoundManager.hpp"
-#include "Entities/Military/Military.hpp"
+#include "Entities/ArmedHost/ArmedHost.hpp"
 #include <algorithm>
 
 using namespace Config;
@@ -99,7 +99,7 @@ void Level::Update(float dt, const LevelInput& input)
     HandleBullets();
     HandlePossession();
     HandleEjection(ctx);
-    HandleMilitaryReports();
+    HandleArmedReports();
     HandleItems(ctx);
     UpdateHeartbeat();
 
@@ -185,18 +185,18 @@ void Level::HandleNoises(const std::vector<NoiseEvent>& noises)
                 continue;
             }
 
-            Military* military = dynamic_cast<Military*>(enemy.get());
-            if (military == nullptr || military->HasTarget())
+            ArmedHost* armedHost = dynamic_cast<ArmedHost*>(enemy.get());
+            if (armedHost == nullptr || armedHost->HasTarget())
             {
                 continue;
             }
 
-            if (!IsWithinRadius(military->GetPosition(), noise.position, noise.radius))
+            if (!IsWithinRadius(armedHost->GetPosition(), noise.position, noise.radius))
             {
                 continue;
             }
 
-            military->HearNoise(noise);
+            armedHost->HearNoise(noise);
         }
     }
 }
@@ -342,20 +342,20 @@ void Level::HandlePossessionWitnesses(Host* possessedHost)
             continue;
         }
 
-        Military* military = dynamic_cast<Military*>(enemy.get());
-        if (military != nullptr && IsPossessionWitness(*military, possessionPos))
+        ArmedHost* armedHost = dynamic_cast<ArmedHost*>(enemy.get());
+        if (armedHost != nullptr && IsPossessionWitness(*armedHost, possessionPos))
         {
-            military->MarkHostileHost(possessedHost);
+            armedHost->MarkHostileHost(possessedHost);
         }
     }
 }
 
-bool Level::IsPossessionWitness(const Military& military, const sf::Vector2f& position) const
+bool Level::IsPossessionWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const
 {
-    return military.HasTarget() || military.CanSeePoint(m_map, position);
+    return armedHost.HasTarget() || armedHost.CanSeePoint(m_map, position);
 }
 
-void Level::HandleMilitaryReports()
+void Level::HandleArmedReports()
 {
     bool reportingHost = m_currentHost != nullptr &&
                          m_playerAvatar == m_currentHost &&
@@ -375,8 +375,8 @@ void Level::HandleMilitaryReports()
 
     for (auto& enemy : m_hosts)
     {
-        Military* reporter = dynamic_cast<Military*>(enemy.get());
-        if (!CanMilitaryReport(reporter, reportingHost))
+        ArmedHost* reporter = dynamic_cast<ArmedHost*>(enemy.get());
+        if (!CanArmedReport(reporter, reportingHost))
         {
             continue;
         }
@@ -386,7 +386,7 @@ void Level::HandleMilitaryReports()
     }
 }
 
-bool Level::CanMilitaryReport(const Military* reporter, bool reportingHost) const
+bool Level::CanArmedReport(const ArmedHost* reporter, bool reportingHost) const
 {
     if (reporter == nullptr || reporter->IsDead() || reporter->IsPlayerControlled())
     {
@@ -402,11 +402,12 @@ bool Level::CanMilitaryReport(const Military* reporter, bool reportingHost) cons
 }
 
 void Level::ReportToNearbyAllies(const Host* reporterOwner,
-                                 const Military& reporter,
+                                 const ArmedHost& reporter,
                                  Host* targetHost,
                                  const sf::Vector2f& targetPosition)
 {
     sf::Vector2f reporterPos = reporter.GetPosition();
+    float reportRadius = reporter.GetReportRadius();
 
     for (auto& other : m_hosts)
     {
@@ -415,7 +416,7 @@ void Level::ReportToNearbyAllies(const Host* reporterOwner,
             continue;
         }
 
-        Military* ally = dynamic_cast<Military*>(other.get());
+        ArmedHost* ally = dynamic_cast<ArmedHost*>(other.get());
         if (ally == nullptr)
         {
             continue;
@@ -423,7 +424,7 @@ void Level::ReportToNearbyAllies(const Host* reporterOwner,
 
         if (!IsWithinRadius(ally->GetPosition(),
                             reporterPos,
-                            Config::MILITARY_REPORT_RADIUS))
+                            reportRadius))
         {
             continue;
         }
