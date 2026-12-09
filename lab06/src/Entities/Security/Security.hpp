@@ -26,5 +26,6 @@ protected:
 private:
     void InitGraphics();
 
+    sf::Vector2f m_postPosition{0.f, 0.f};
     float m_idleScanTimer = Config::SECURITY_IDLE_SCAN_INTERVAL;
 };

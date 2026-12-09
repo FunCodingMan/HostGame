@@ -1,6 +1,7 @@
 #include "Entities/Security/Security.hpp"
 #include "Core/Config.hpp"
 #include "Core/Utils/StringUtils/StringUtils.hpp"
+#include <cmath>
 
 using namespace Config;
 using namespace StringUtils;
@@ -40,6 +41,7 @@ Security::Security(sf::Vector2f position)
                          position);
 
     m_sprite.setPosition(position);
+    m_postPosition = position;
 
     m_properties.SetSfString("name", ToSfStringFromUtf8("Охранник"));
     m_properties.SetInt("access_level", 0);
@@ -77,6 +79,31 @@ void Security::InitGraphics()
 
 void Security::UpdateIdleBehavior(const GameContext& ctx)
 {
+    if (!m_isOnGround)
+    {
+        m_velocity.x = 0.f;
+        return;
+    }
+
+    float dx = m_postPosition.x - m_hitbox.getPosition().x;
+
+    if (std::abs(dx) > Config::SECURITY_POST_STOP_DISTANCE)
+    {
+        int dir = dx > 0.f ? 1 : -1;
+
+        if (!IsPathBlocked(ctx, dir))
+        {
+            SetLookDir(dir);
+            m_velocity.x = static_cast<float>(dir) * Config::SECURITY_POST_RETURN_SPEED;
+            m_idleScanTimer = Config::SECURITY_IDLE_SCAN_INTERVAL;
+
+            sf::Vector2f forward = GetEyePosition();
+            forward.x += static_cast<float>(dir) * 100.f;
+            UpdateWeaponAim(forward);
+            return;
+        }
+    }
+
     m_velocity.x = 0.f;
 
     m_idleScanTimer -= ctx.dt;

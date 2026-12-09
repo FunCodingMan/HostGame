@@ -320,6 +320,8 @@ namespace Config
 
     inline constexpr float SECURITY_IDLE_FRAME_TIME  = 0.40f;
     inline constexpr float SECURITY_IDLE_SCAN_INTERVAL = 4.0f;
+    inline constexpr float SECURITY_POST_RETURN_SPEED = 90.f;
+    inline constexpr float SECURITY_POST_STOP_DISTANCE = 8.f;
     inline constexpr float SECURITY_WALK_FRAME_TIME  = 0.12f;
     inline constexpr float SECURITY_SHOOT_FRAME_TIME = 0.08f;
     inline constexpr float SECURITY_DEATH_FRAME_TIME = 0.3f;
