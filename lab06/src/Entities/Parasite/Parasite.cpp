@@ -1,7 +1,7 @@
 #include "Entities/Parasite/Parasite.hpp"
+#include "Core/AI/NoiseEvent.hpp"
 #include "Core/Config.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
-#include "Core/Config.hpp"
 #include "Core/Utils/StringUtils/StringUtils.hpp"
 
 using namespace Config;
@@ -164,6 +164,19 @@ bool Parasite::TryBreakTile(int x, int y, const GameContext& ctx)
 
     ctx.levelMap->BreakTile(x, y);
     ctx.audio->PlaySound(SOUND_ID_BREAK_GLASS);
+
+    if (ctx.noises != nullptr)
+    {
+        float tileSize = static_cast<float>(ctx.levelMap->GetTileSize());
+        sf::Vector2f noisePos(x * tileSize + tileSize / 2.f,
+                              y * tileSize + tileSize / 2.f);
+        ctx.noises->push_back({noisePos,
+                               Config::MILITARY_GLASS_HEARING_RADIUS,
+                               NoiseType::Glass,
+                               this,
+                               true});
+    }
+
     return true;
 }
 

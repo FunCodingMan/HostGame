@@ -8,6 +8,18 @@
 
 using namespace Config;
 
+namespace
+{
+bool IsWithinRadius(const sf::Vector2f& first,
+                    const sf::Vector2f& second,
+                    float radius)
+{
+    float dx = first.x - second.x;
+    float dy = first.y - second.y;
+    return dx * dx + dy * dy <= radius * radius;
+}
+}
+
 Level::Level()
     : m_camera(sf::Vector2f(WINDOW_WIDTH / CAMERA_ZOOM,
                             WINDOW_HEIGHT / CAMERA_ZOOM)),
@@ -77,10 +89,12 @@ void Level::Update(float dt, const LevelInput& input)
     m_map.Update(dt);
     UpdateCamera(dt, input);
 
-    GameContext ctx = BuildContext(dt, input);
+    std::vector<NoiseEvent> noises;
+    GameContext ctx = BuildContext(dt, input, noises);
 
     UpdateEntities(ctx);
-    UpdateBulletManager(dt);
+    UpdateBulletManager(ctx);
+    HandleNoises(noises);
 
     HandleBullets();
     HandlePossession();
@@ -94,16 +108,19 @@ void Level::Update(float dt, const LevelInput& input)
     CheckEndConditions();
 }
 
-GameContext Level::BuildContext(float dt, const LevelInput& input)
+GameContext Level::BuildContext(float dt,
+                                const LevelInput& input,
+                                std::vector<NoiseEvent>& noises)
 {
     GameContext ctx;
     ctx.dt = dt;
     ctx.mousePos = MapMouseToWorld(input);
     ctx.levelMap = &m_map;
     ctx.audio = m_audio;
+    ctx.bullets = &m_bullets;
+    ctx.noises = &noises;
     ctx.playerAvatar = m_playerAvatar;
     ctx.avatarIsParasite = (m_playerAvatar == &m_parasite);
-    ctx.bullets = &m_bullets;
     return ctx;
 }
 
@@ -122,13 +139,65 @@ void Level::UpdateEntities(const GameContext& ctx)
     }
 }
 
-void Level::UpdateBulletManager(float dt)
+void Level::UpdateBulletManager(const GameContext& ctx)
 {
-    const std::vector<sf::Vector2i> brokenTiles = m_bullets.Update(dt, m_map);
+    const std::vector<sf::Vector2i> brokenTiles = m_bullets.Update(ctx.dt, m_map);
 
-    if (!brokenTiles.empty())
+    if (brokenTiles.empty())
     {
-        m_audio->PlaySound(SOUND_ID_BREAK_GLASS);
+        return;
+    }
+
+    m_audio->PlaySound(SOUND_ID_BREAK_GLASS);
+
+    if (ctx.noises == nullptr)
+    {
+        return;
+    }
+
+    float tileSize = static_cast<float>(m_map.GetTileSize());
+
+    for (const sf::Vector2i& tile : brokenTiles)
+    {
+        sf::Vector2f noisePos(tile.x * tileSize + tileSize / 2.f,
+                              tile.y * tileSize + tileSize / 2.f);
+        ctx.noises->push_back({noisePos,
+                               Config::MILITARY_GLASS_HEARING_RADIUS,
+                               NoiseType::Glass,
+                               nullptr,
+                               false});
+    }
+}
+
+void Level::HandleNoises(const std::vector<NoiseEvent>& noises)
+{
+    for (const NoiseEvent& noise : noises)
+    {
+        for (auto& enemy : m_hosts)
+        {
+            if (enemy->IsDead() || enemy->IsPlayerControlled())
+            {
+                continue;
+            }
+
+            if (static_cast<const LivingEntity*>(enemy.get()) == noise.source)
+            {
+                continue;
+            }
+
+            Military* military = dynamic_cast<Military*>(enemy.get());
+            if (military == nullptr || military->HasTarget())
+            {
+                continue;
+            }
+
+            if (!IsWithinRadius(military->GetPosition(), noise.position, noise.radius))
+            {
+                continue;
+            }
+
+            military->HearNoise(noise);
+        }
     }
 }
 
@@ -338,8 +407,6 @@ void Level::ReportToNearbyAllies(const Host* reporterOwner,
                                  const sf::Vector2f& targetPosition)
 {
     sf::Vector2f reporterPos = reporter.GetPosition();
-    float radius = Config::MILITARY_REPORT_RADIUS;
-    float radiusSq = radius * radius;
 
     for (auto& other : m_hosts)
     {
@@ -354,8 +421,9 @@ void Level::ReportToNearbyAllies(const Host* reporterOwner,
             continue;
         }
 
-        sf::Vector2f delta = ally->GetPosition() - reporterPos;
-        if (delta.x * delta.x + delta.y * delta.y > radiusSq)
+        if (!IsWithinRadius(ally->GetPosition(),
+                            reporterPos,
+                            Config::MILITARY_REPORT_RADIUS))
         {
             continue;
         }

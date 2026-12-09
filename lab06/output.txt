@@ -1,3 +1,25 @@
+Path to file: ./src/Core/AI/NoiseEvent.hpp
+Code:
+#pragma once
+#include <SFML/System/Vector2.hpp>
+
+class LivingEntity;
+
+enum class NoiseType
+{
+    Gunshot,
+    Glass
+};
+
+struct NoiseEvent
+{
+    sf::Vector2f position{0.f, 0.f};
+    float radius = 0.f;
+    NoiseType type = NoiseType::Gunshot;
+    const LivingEntity* source = nullptr;
+    bool fromPlayer = false;
+};
+
 Path to file: ./src/Core/Animation/AnimationController.cpp
 Code:
 #include "Core/Animation/AnimationController.hpp"
@@ -407,6 +429,8 @@ namespace Config
     inline constexpr float AMMO_DOT_OFFSET_Y = 54.f;
     inline const sf::Color AMMO_DOT_FILL_COLOR = sf::Color(255, 220, 80);
     inline const sf::Color AMMO_DOT_EMPTY_COLOR = sf::Color(80, 80, 80, 200);
+    inline const sf::Color AMMO_DOT_RELOAD_COLOR = sf::Color(255, 150, 60);
+    inline constexpr float AMMO_DOT_RELOAD_PULSE_SPEED = 16.f;
 
     inline constexpr float COOLDOWN_IN_HOST = 1.f;
 
@@ -481,9 +505,13 @@ namespace Config
     inline constexpr int   MILITARY_AMMO             = 6;
     inline constexpr float MILITARY_RELOAD_TIME      = 2.0f;
     inline constexpr float MILITARY_SHOT_DAMAGE      = 1.f;
-    inline constexpr float MILITARY_LOSE_TARGET_TIME = 2.5f;
     inline constexpr float MILITARY_ATTACK_STATE_TIME = 0.18f;
     inline constexpr float MILITARY_ALERT_STATE_TIME  = 0.45f;
+    inline constexpr float MILITARY_SEARCH_STOP_DISTANCE = 24.f;
+    inline constexpr float MILITARY_SEARCH_TIME = 6.f;
+    inline constexpr float MILITARY_SCAN_SEGMENT_TIME = 0.8f;
+    inline constexpr float MILITARY_SCAN_HORIZONTAL = 180.f;
+    inline constexpr float MILITARY_SCAN_VERTICAL = 130.f;
 
     inline constexpr float ALERT_MARK_WIDTH = 5.f;
     inline constexpr float ALERT_MARK_HEIGHT = 16.f;
@@ -503,8 +531,10 @@ namespace Config
     inline constexpr float DOOR_OPEN_FRAME_TIME  = 0.06f;
     inline constexpr int   DOOR_OPEN_FRAME_COUNT = 10;
 
-    inline constexpr float MILITARY_REPORT_RADIUS    = 64.f;
-    inline constexpr float MILITARY_REPORT_TIMEOUT   = 2.f;
+    inline constexpr float MILITARY_REPORT_RADIUS    = 600.f;
+    inline constexpr float MILITARY_REPORT_INTERVAL  = 2.f;
+    inline constexpr float MILITARY_GUNSHOT_HEARING_RADIUS = 700.f;
+    inline constexpr float MILITARY_GLASS_HEARING_RADIUS = 400.f;
 
     inline constexpr float MILITARY_IDLE_FRAME_TIME  = 0.40f;
     inline constexpr float MILITARY_WALK_FRAME_TIME  = 0.12f;
@@ -657,6 +687,10 @@ void DebugOverlay::Draw(sf::RenderWindow &window, const sf::View &worldView)
     if (s_currentFont == nullptr)
         return;
 
+    const sf::View& defaultView = window.getDefaultView();
+    window.setView(defaultView);
+    s_text.setPosition(20.f, defaultView.getSize().y - 35.f);
+
     sf::Vector2i pixel = sf::Mouse::getPosition(window);
     sf::Vector2f world = window.mapPixelToCoords(pixel, worldView);
 
@@ -664,9 +698,9 @@ void DebugOverlay::Draw(sf::RenderWindow &window, const sf::View &worldView)
     int tileY = static_cast<int>(std::floor(world.y / Config::WORLD_TILE_SIZE));
 
     std::ostringstream ss;
-    ss << "Px: (" << pixel.x << ", " << pixel.y << ")   " << "World: (" << std::fixed
-       << std::setprecision(1) << world.x << ", " << world.y << ")   " << "Tile: (" << tileX << ", "
-       << tileY << ")";
+    ss << "Px: (" << pixel.x << ", " << pixel.y << ")   "
+       << "World: (" << std::fixed << std::setprecision(1) << world.x << ", " << world.y << ")   "
+       << "Tile: (" << tileX << ", " << tileY << ")";
 
     s_text.setString(StringUtils::ToSfStringFromUtf8(ss.str()));
     window.draw(s_text);
@@ -703,6 +737,8 @@ Path to file: ./src/Core/GameContext.hpp
 Code:
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <vector>
+#include "Core/AI/NoiseEvent.hpp"
 #include "Core/Map/Map.hpp"
 #include "Core/Sound/SoundManager/SoundManager.hpp"
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
@@ -716,6 +752,7 @@ struct GameContext
     Map* levelMap;
     SoundManager* audio;
     BulletManager* bullets = nullptr;
+    std::vector<NoiseEvent>* noises = nullptr;
 
     LivingEntity* playerAvatar = nullptr;
     bool avatarIsParasite = true;
@@ -1197,9 +1234,22 @@ Code:
 #include "Core/LevelLoader/LevelLoader.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Sound/SoundManager/SoundManager.hpp"
+#include "Entities/Military/Military.hpp"
 #include <algorithm>
 
 using namespace Config;
+
+namespace
+{
+bool IsWithinRadius(const sf::Vector2f& first,
+                    const sf::Vector2f& second,
+                    float radius)
+{
+    float dx = first.x - second.x;
+    float dy = first.y - second.y;
+    return dx * dx + dy * dy <= radius * radius;
+}
+}
 
 Level::Level()
     : m_camera(sf::Vector2f(WINDOW_WIDTH / CAMERA_ZOOM,
@@ -1267,51 +1317,119 @@ sf::Vector2f Level::MapMouseToWorld(const LevelInput& input) const
 void Level::Update(float dt, const LevelInput& input)
 {
     m_stats.timeSpent += dt;
-
     m_map.Update(dt);
-
     UpdateCamera(dt, input);
 
+    std::vector<NoiseEvent> noises;
+    GameContext ctx = BuildContext(dt, input, noises);
+
+    UpdateEntities(ctx);
+    UpdateBulletManager(ctx);
+    HandleNoises(noises);
+
+    HandleBullets();
+    HandlePossession();
+    HandleEjection(ctx);
+    HandleMilitaryReports();
+    HandleItems(ctx);
+    UpdateHeartbeat();
+
+    CleanDeadEnemies();
+    RemoveCollectedSyringes();
+    CheckEndConditions();
+}
+
+GameContext Level::BuildContext(float dt,
+                                const LevelInput& input,
+                                std::vector<NoiseEvent>& noises)
+{
     GameContext ctx;
     ctx.dt = dt;
     ctx.mousePos = MapMouseToWorld(input);
     ctx.levelMap = &m_map;
     ctx.audio = m_audio;
+    ctx.bullets = &m_bullets;
+    ctx.noises = &noises;
     ctx.playerAvatar = m_playerAvatar;
     ctx.avatarIsParasite = (m_playerAvatar == &m_parasite);
-    ctx.bullets = &m_bullets;
+    return ctx;
+}
 
+void Level::UpdateEntities(const GameContext& ctx)
+{
     m_parasite.Update(ctx);
 
     for (auto& enemy : m_hosts)
     {
         enemy->Update(ctx);
     }
+
     for (auto& syringe : m_syringes)
     {
         syringe->Update(ctx);
     }
-    
-    const std::vector<sf::Vector2i> brokenTiles = m_bullets.Update(dt, m_map);
+}
 
-    if (!brokenTiles.empty())
+void Level::UpdateBulletManager(const GameContext& ctx)
+{
+    const std::vector<sf::Vector2i> brokenTiles = m_bullets.Update(ctx.dt, m_map);
+
+    if (brokenTiles.empty())
     {
-        m_audio->PlaySound(SOUND_ID_BREAK_GLASS);
+        return;
     }
 
-    HandleBullets();
-    HandlePossession();
-    HandleEjection(ctx);
-    HandleItems(ctx);
-    UpdateHeartbeat();
+    m_audio->PlaySound(SOUND_ID_BREAK_GLASS);
 
-    CleanDeadEnemies();
+    if (ctx.noises == nullptr)
+    {
+        return;
+    }
 
-    m_syringes.erase(std::remove_if(m_syringes.begin(), m_syringes.end(),
-                                    [](const auto& s) { return s->IsCollected(); }),
-                     m_syringes.end());
+    float tileSize = static_cast<float>(m_map.GetTileSize());
 
-    CheckEndConditions();
+    for (const sf::Vector2i& tile : brokenTiles)
+    {
+        sf::Vector2f noisePos(tile.x * tileSize + tileSize / 2.f,
+                              tile.y * tileSize + tileSize / 2.f);
+        ctx.noises->push_back({noisePos,
+                               Config::MILITARY_GLASS_HEARING_RADIUS,
+                               NoiseType::Glass,
+                               nullptr,
+                               false});
+    }
+}
+
+void Level::HandleNoises(const std::vector<NoiseEvent>& noises)
+{
+    for (const NoiseEvent& noise : noises)
+    {
+        for (auto& enemy : m_hosts)
+        {
+            if (enemy->IsDead() || enemy->IsPlayerControlled())
+            {
+                continue;
+            }
+
+            if (static_cast<const LivingEntity*>(enemy.get()) == noise.source)
+            {
+                continue;
+            }
+
+            Military* military = dynamic_cast<Military*>(enemy.get());
+            if (military == nullptr || military->HasTarget())
+            {
+                continue;
+            }
+
+            if (!IsWithinRadius(military->GetPosition(), noise.position, noise.radius))
+            {
+                continue;
+            }
+
+            military->HearNoise(noise);
+        }
+    }
 }
 
 void Level::HandleBullets()
@@ -1325,84 +1443,229 @@ void Level::HandleBullets()
 
         sf::FloatRect bulletBounds = BulletManager::GetBulletBounds(bullet);
 
-        if (!bullet.fromPlayer)
+        if (bullet.fromPlayer)
         {
-            if (m_playerAvatar != nullptr && !m_playerAvatar->IsDead() &&
-                bulletBounds.intersects(m_playerAvatar->GetBounds()))
-            {
-                m_playerAvatar->TakeDamage(bullet.damage);
-                bullet.active = false;
+            HandlePlayerBullet(bullet, bulletBounds);
+        }
+        else
+        {
+            HandleEnemyBullet(bullet, bulletBounds);
+        }
+    }
+}
 
-                if (!m_playerAvatar->IsDead())
-                {
-                    const char* sound = m_playerAvatar->GetDamageSound();
-                    if (sound != nullptr && m_audio->HasSound(sound))
-                    {
-                        m_audio->PlaySound(sound);
-                    }
-                }
-            }
+void Level::HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds)
+{
+    if (m_playerAvatar == nullptr || m_playerAvatar->IsDead() ||
+        !bounds.intersects(m_playerAvatar->GetBounds()))
+    {
+        return;
+    }
+
+    m_playerAvatar->TakeDamage(bullet.damage);
+    bullet.active = false;
+
+    if (!m_playerAvatar->IsDead())
+    {
+        PlayDamageSound(*m_playerAvatar);
+    }
+}
+
+void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
+{
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy->IsDead() || enemy.get() == m_currentHost)
+        {
             continue;
         }
 
-        for (auto& enemy : m_hosts)
+        if (!bounds.intersects(enemy->GetBounds()))
         {
-            if (enemy->IsDead() || enemy.get() == m_currentHost)
-            {
-                continue;
-            }
-
-            if (bulletBounds.intersects(enemy->GetBounds()))
-            {
-                bool wasDead = enemy->IsDead();
-                enemy->TakeDamage(bullet.damage);
-                bullet.active = false;
-
-                if (!wasDead && enemy->IsDead())
-                {
-                    const char* sound = enemy->GetDeathSound();
-                    if (m_audio->HasSound(sound))
-                    {
-                        m_audio->PlaySound(sound);
-                    }
-                }
-                else if (!wasDead)
-                {
-                    const char* sound = enemy->GetDamageSound();
-                    if (sound != nullptr && m_audio->HasSound(sound))
-                    {
-                        m_audio->PlaySound(sound);
-                    }
-                }
-                break;
-            }
+            continue;
         }
+
+        enemy->TakeDamage(bullet.damage);
+        bullet.active = false;
+
+        if (enemy->IsDead())
+        {
+            PlayDeathSound(*enemy);
+        }
+        else
+        {
+            PlayDamageSound(*enemy);
+        }
+
+        break;
+    }
+}
+
+void Level::PlayDamageSound(const LivingEntity& entity)
+{
+    const char* sound = entity.GetDamageSound();
+    if (sound != nullptr && m_audio->HasSound(sound))
+    {
+        m_audio->PlaySound(sound);
+    }
+}
+
+void Level::PlayDeathSound(const Character& entity)
+{
+    const char* sound = entity.GetDeathSound();
+    if (sound != nullptr && m_audio->HasSound(sound))
+    {
+        m_audio->PlaySound(sound);
     }
 }
 
 void Level::HandlePossession()
 {
-    if (m_playerAvatar != &m_parasite || !m_parasite.IsDashing())
+    if (!CanPossessHost())
+    {
         return;
+    }
 
     for (auto& enemy : m_hosts)
     {
-        if (!enemy->IsDead() && m_parasite.GetBounds().intersects(enemy->GetBounds()))
+        if (enemy->IsDead() || !m_parasite.GetBounds().intersects(enemy->GetBounds()))
         {
-            m_parasite.SetPlayerControlled(false);
-            m_parasite.ResetMovement();
+            continue;
+        }
 
-            enemy->SetPlayerControlled(true);
-            enemy->ResetDecayTimer();
-            enemy->OnPossessed();
+        PossessHost(enemy.get());
+        break;
+    }
+}
 
-            m_playerAvatar = enemy.get();
-            m_currentHost = enemy.get();
-            m_timeInCurrentHost = 0.f;
+bool Level::CanPossessHost() const
+{
+    return m_playerAvatar == &m_parasite && m_parasite.IsDashing();
+}
 
-            m_stats.hostsPossessed++;
-            m_audio->PlaySound(SOUND_ID_HOST);
-            break;
+void Level::PossessHost(Host* host)
+{
+    m_parasite.SetPlayerControlled(false);
+    m_parasite.ResetMovement();
+
+    host->SetPlayerControlled(true);
+    host->ResetDecayTimer();
+    host->OnPossessed();
+
+    m_playerAvatar = host;
+    m_currentHost = host;
+    m_timeInCurrentHost = 0.f;
+
+    HandlePossessionWitnesses(host);
+
+    m_stats.hostsPossessed++;
+    m_audio->PlaySound(SOUND_ID_HOST);
+}
+
+void Level::HandlePossessionWitnesses(Host* possessedHost)
+{
+    sf::Vector2f possessionPos = possessedHost->GetPosition();
+
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy.get() == possessedHost || enemy->IsDead() || enemy->IsPlayerControlled())
+        {
+            continue;
+        }
+
+        Military* military = dynamic_cast<Military*>(enemy.get());
+        if (military != nullptr && IsPossessionWitness(*military, possessionPos))
+        {
+            military->MarkHostileHost(possessedHost);
+        }
+    }
+}
+
+bool Level::IsPossessionWitness(const Military& military, const sf::Vector2f& position) const
+{
+    return military.HasTarget() || military.CanSeePoint(m_map, position);
+}
+
+void Level::HandleMilitaryReports()
+{
+    bool reportingHost = m_currentHost != nullptr &&
+                         m_playerAvatar == m_currentHost &&
+                         !m_currentHost->IsDead();
+    bool reportingParasite = m_currentHost == nullptr &&
+                             m_playerAvatar == &m_parasite &&
+                             !m_parasite.IsDead();
+
+    if (!reportingHost && !reportingParasite)
+    {
+        return;
+    }
+
+    Host* targetHost = reportingHost ? m_currentHost : nullptr;
+    sf::Vector2f targetPosition = reportingHost ? m_currentHost->GetPosition()
+                                                : m_parasite.GetPosition();
+
+    for (auto& enemy : m_hosts)
+    {
+        Military* reporter = dynamic_cast<Military*>(enemy.get());
+        if (!CanMilitaryReport(reporter, reportingHost))
+        {
+            continue;
+        }
+
+        reporter->MarkReportSent();
+        ReportToNearbyAllies(enemy.get(), *reporter, targetHost, targetPosition);
+    }
+}
+
+bool Level::CanMilitaryReport(const Military* reporter, bool reportingHost) const
+{
+    if (reporter == nullptr || reporter->IsDead() || reporter->IsPlayerControlled())
+    {
+        return false;
+    }
+
+    if (!reporter->HasTarget() || !reporter->CanReport())
+    {
+        return false;
+    }
+
+    return !reportingHost || reporter->GetKnownHostileHost() == m_currentHost;
+}
+
+void Level::ReportToNearbyAllies(const Host* reporterOwner,
+                                 const Military& reporter,
+                                 Host* targetHost,
+                                 const sf::Vector2f& targetPosition)
+{
+    sf::Vector2f reporterPos = reporter.GetPosition();
+
+    for (auto& other : m_hosts)
+    {
+        if (other.get() == reporterOwner || other->IsDead() || other->IsPlayerControlled())
+        {
+            continue;
+        }
+
+        Military* ally = dynamic_cast<Military*>(other.get());
+        if (ally == nullptr)
+        {
+            continue;
+        }
+
+        if (!IsWithinRadius(ally->GetPosition(),
+                            reporterPos,
+                            Config::MILITARY_REPORT_RADIUS))
+        {
+            continue;
+        }
+
+        if (targetHost != nullptr)
+        {
+            ally->ReceiveReport(targetHost, targetPosition);
+        }
+        else
+        {
+            ally->ReceiveParasiteReport(targetPosition);
         }
     }
 }
@@ -1505,14 +1768,39 @@ void Level::UpdateHeartbeat()
 
 void Level::CleanDeadEnemies()
 {
-    m_hosts.erase(std::remove_if(m_hosts.begin(), m_hosts.end(),
-                                 [this](const std::unique_ptr<Host>& enemy)
-                                 {
-                                     return enemy->IsDead() &&
-                                            enemy->GetCorpseTime() >= Config::CORPSE_LINGER_TIME &&
-                                            enemy.get() != m_currentHost;
-                                 }),
-                  m_hosts.end());
+    for (auto it = m_hosts.begin(); it != m_hosts.end(); )
+    {
+        if (CanRemoveHost(**it))
+        {
+            it = m_hosts.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+bool Level::CanRemoveHost(const Host& host) const
+{
+    return host.IsDead() &&
+           host.GetCorpseTime() >= Config::CORPSE_LINGER_TIME &&
+           &host != m_currentHost;
+}
+
+void Level::RemoveCollectedSyringes()
+{
+    for (auto it = m_syringes.begin(); it != m_syringes.end(); )
+    {
+        if ((*it)->IsCollected())
+        {
+            it = m_syringes.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
 }
 
 void Level::CheckEndConditions()
@@ -1549,25 +1837,23 @@ bool Level::IsAvatarInElevator() const
     return m_map.IsIntersectingWith(m_playerAvatar->GetBounds(), BlockNames::Elevator);
 }
 
+void Level::DrawHosts(sf::RenderWindow& window, bool dead)
+{
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy->IsDead() == dead)
+        {
+            enemy->Draw(window);
+        }
+    }
+}
+
 void Level::Draw(sf::RenderWindow& window)
 {
     m_map.Draw(window);
 
-    for (auto& enemy : m_hosts)
-    {
-        if (enemy->IsDead())
-        {
-            enemy->Draw(window);
-        }
-    }
-
-    for (auto& enemy : m_hosts)
-    {
-        if (!enemy->IsDead())
-        {
-            enemy->Draw(window);
-        }
-    }
+    DrawHosts(window, true);
+    DrawHosts(window, false);
 
     for (auto& syringe : m_syringes)
     {
@@ -1578,7 +1864,7 @@ void Level::Draw(sf::RenderWindow& window)
     {
         m_parasite.Draw(window);
     }
-    
+
     m_bullets.Draw(window);
 }
 Path to file: ./src/Core/LevelLogic/Level/Level.hpp
@@ -1588,6 +1874,7 @@ Code:
 #include <memory>
 #include <vector>
 #include <string>
+#include "Core/AI/NoiseEvent.hpp"
 #include "Core/LevelLogic/LevelStats.hpp"
 #include "Core/Map/Map.hpp"
 #include "Core/Camera/Camera.hpp"
@@ -1597,6 +1884,7 @@ Code:
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
+class Military;
 
 enum class LevelResult { None, Completed, Failed };
 
@@ -1626,14 +1914,40 @@ public:
 private:
     void UpdateCamera(float dt, const LevelInput& input);
     sf::Vector2f MapMouseToWorld(const LevelInput& input) const;
+    GameContext BuildContext(float dt,
+                             const LevelInput& input,
+                             std::vector<NoiseEvent>& noises);
+    void UpdateEntities(const GameContext& ctx);
+    void UpdateBulletManager(const GameContext& ctx);
+    void HandleNoises(const std::vector<NoiseEvent>& noises);
+    void DrawHosts(sf::RenderWindow& window, bool dead);
+
+    void HandleBullets();
+    void HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds);
+    void HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds);
+    void PlayDamageSound(const LivingEntity& entity);
+    void PlayDeathSound(const Character& entity);
 
     void HandlePossession();
+    bool CanPossessHost() const;
+    void PossessHost(Host* host);
+    void HandlePossessionWitnesses(Host* possessedHost);
+    bool IsPossessionWitness(const Military& military, const sf::Vector2f& position) const;
+
+    void HandleMilitaryReports();
+    bool CanMilitaryReport(const Military* reporter, bool reportingHost) const;
+    void ReportToNearbyAllies(const Host* reporterOwner,
+                              const Military& reporter,
+                              Host* targetHost,
+                              const sf::Vector2f& targetPosition);
+
     void HandleEjection(const GameContext& ctx);
     void HandleItems(const GameContext& ctx);
     void UpdateHeartbeat();
     void CleanDeadEnemies();
+    bool CanRemoveHost(const Host& host) const;
+    void RemoveCollectedSyringes();
     void CheckEndConditions();
-    void HandleBullets();
 
     BulletManager m_bullets;
 
@@ -2241,34 +2555,62 @@ bool SoundManager::LoadSound(const std::string& id, const std::string& filepath,
         return false;
     }
 
-    sf::Sound sound;
-    sound.setBuffer(*buffer);
-    sound.setVolume(volume);
-
     m_soundBuffers[id] = std::move(buffer);
-    m_sounds[id] = sound;
-    
+    m_sounds[id].clear();
+    m_soundVolumes[id] = volume;
+
     return true;
 }
 
 void SoundManager::PlaySound(const std::string& id, bool loop)
 {
-    auto it = m_sounds.find(id);
-    if (it != m_sounds.end())
+    auto bufferIt = m_soundBuffers.find(id);
+    if (bufferIt == m_soundBuffers.end())
     {
-        it->second.setLoop(loop);
+        std::cerr << "Audio Warning: Try to play unknown sound '" << id << "'\n";
+        return;
+    }
 
-        if (loop && it->second.getStatus() == sf::Sound::Playing)
+    auto& sounds = m_sounds[id];
+    float volume = m_soundVolumes[id];
+    sf::Sound* playSound = nullptr;
+
+    if (loop)
+    {
+        if (!sounds.empty() && sounds.front().getStatus() == sf::Sound::Playing)
         {
             return;
         }
 
-        it->second.play();
+        if (sounds.empty())
+        {
+            sounds.emplace_back(*bufferIt->second);
+            sounds.back().setVolume(volume);
+        }
+
+        playSound = &sounds.front();
     }
     else
     {
-        std::cerr << "Audio Warning: Try to play unknown sound '" << id << "'\n";
+        for (auto& sound : sounds)
+        {
+            if (sound.getStatus() != sf::Sound::Playing)
+            {
+                playSound = &sound;
+                break;
+            }
+        }
+
+        if (playSound == nullptr)
+        {
+            sounds.emplace_back(*bufferIt->second);
+            sounds.back().setVolume(volume);
+            playSound = &sounds.back();
+        }
     }
+
+    playSound->setLoop(loop);
+    playSound->play();
 }
 
 void SoundManager::StopSound(const std::string& id)
@@ -2276,21 +2618,29 @@ void SoundManager::StopSound(const std::string& id)
     auto it = m_sounds.find(id);
     if (it != m_sounds.end())
     {
-        it->second.stop();
+        for (auto& sound : it->second)
+        {
+            sound.stop();
+        }
     }
 }
 
 bool SoundManager::HasSound(const std::string& id) const
 {
-    return m_sounds.find(id) != m_sounds.end();
+    return m_soundBuffers.find(id) != m_soundBuffers.end();
 }
 
 void SoundManager::SetSoundVolume(const std::string& id, float volume)
 {
+    m_soundVolumes[id] = volume;
+
     auto it = m_sounds.find(id);
     if (it != m_sounds.end())
     {
-        it->second.setVolume(volume);
+        for (auto& sound : it->second)
+        {
+            sound.setVolume(volume);
+        }
     }
 }
 
@@ -2345,6 +2695,7 @@ Code:
 #pragma once
 #include <SFML/Audio.hpp>
 #include <unordered_map>
+#include <vector>
 #include <string>
 #include <memory>
 
@@ -2368,7 +2719,8 @@ public:
 
 private:
     std::unordered_map<std::string, std::unique_ptr<sf::SoundBuffer>> m_soundBuffers;
-    std::unordered_map<std::string, sf::Sound> m_sounds;
+    std::unordered_map<std::string, std::vector<sf::Sound>> m_sounds;
+    std::unordered_map<std::string, float> m_soundVolumes;
 
     std::unordered_map<std::string, std::unique_ptr<sf::Music>> m_musics;
 };
@@ -3687,6 +4039,7 @@ protected:
 Path to file: ./src/Entities/Military/Military.cpp
 Code:
 #include "Entities/Military/Military.hpp"
+#include "Core/AI/NoiseEvent.hpp"
 #include "Core/Config.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Sound/SoundManager/SoundManager.hpp"
@@ -3710,6 +4063,26 @@ Military::Military(sf::Vector2f position)
     m_maxSpeed  = Config::MILITARY_RUN_SPEED;
     m_stepSoundInterval = Config::HOST_STEP_SOUND_INTERVAL;
 
+    InitGraphics();
+
+    InitHitboxFromCenter(Config::MILITARY_HITBOX_LEFT,
+                         Config::MILITARY_HITBOX_RIGHT,
+                         Config::MILITARY_HITBOX_TOP,
+                         Config::MILITARY_HITBOX_BOTTOM,
+                         position);
+
+    m_sprite.setPosition(position);
+
+    m_properties.SetSfString("name", ToSfStringFromUtf8("Военный"));
+    m_properties.SetInt("access_level", 0);
+
+    InitWeapon();
+
+    m_stateManager.SetState(EntityState::Idle);
+}
+
+void Military::InitGraphics()
+{
     bool hasTexture = std::ifstream("../assets/animations/military.png").good();
 
     if (hasTexture)
@@ -3729,14 +4102,6 @@ Military::Military(sf::Vector2f position)
         m_sprite.setColor(sf::Color(170, 220, 170));
     }
 
-    InitHitboxFromCenter(Config::MILITARY_HITBOX_LEFT,
-                         Config::MILITARY_HITBOX_RIGHT,
-                         Config::MILITARY_HITBOX_TOP,
-                         Config::MILITARY_HITBOX_BOTTOM,
-                         position);
-
-    m_sprite.setPosition(position);
-
     m_anim.Setup(m_texture,
                  Config::MILITARY_FRAME_W,
                  Config::MILITARY_FRAME_H);
@@ -3746,10 +4111,10 @@ Military::Military(sf::Vector2f position)
     m_anim.AddClip("attack", 2, Config::MILITARY_SHOOT_FRAME_TIME, 2, 0, true);
     m_anim.AddClip("reload", 2, 0.15f, 3, 0, true);
     m_anim.AddClip("dead", 6, Config::MILITARY_DEATH_FRAME_TIME, 4, 0, false);
+}
 
-    m_properties.SetSfString("name", ToSfStringFromUtf8("Военный"));
-    m_properties.SetInt("access_level", 0);
-
+void Military::InitWeapon()
+{
     if (!m_weaponTexture.loadFromFile("../assets/animations/gun.png"))
     {
         std::cerr << "Ошибка: Не удалось загрузить ../assets/animations/gun.png" << std::endl;
@@ -3767,8 +4132,6 @@ Military::Military(sf::Vector2f position)
     m_weaponAnim.AddClip("idle", 1, 0.f);
     m_weaponAnim.AddClip("shoot", 2, Config::MILITARY_WEAPON_SHOOT_FRAME_TIME, 1, 0, false);
     m_weaponAnim.Play("idle");
-
-    m_stateManager.SetState(EntityState::Idle);
 }
 
 void Military::UpdateControlled(const GameContext& ctx)
@@ -3795,87 +4158,136 @@ void Military::UpdateAI(const GameContext& ctx)
     UpdateTimers(ctx);
     UpdateVertical(ctx, false);
 
-    bool seesTarget = false;
     sf::Vector2f targetPos;
-
-    if (ctx.playerAvatar != nullptr && !ctx.playerAvatar->IsDead() && ctx.avatarIsParasite)
-    {
-        sf::FloatRect bounds = ctx.playerAvatar->GetBounds();
-        targetPos = sf::Vector2f(bounds.left + bounds.width / 2.f,
-                                 bounds.top + bounds.height / 2.f);
-
-        seesTarget = Raycast::CanSee(*ctx.levelMap,
-                                     GetEyePosition(),
-                                     targetPos,
-                                     Config::MILITARY_VIEW_RANGE,
-                                     Config::MILITARY_FOV_COSINE,
-                                     sf::Vector2f(static_cast<float>(m_lookDir), 0.f));
-    }
+    bool seesTarget = TryGetVisibleTarget(ctx, targetPos);
 
     if (seesTarget)
     {
-        m_hasTarget = true;
-        m_velocity.x = 0.f;
-
-        SetLookDir(targetPos.x >= m_hitbox.getPosition().x ? 1 : -1);
-        UpdateWeaponAim(targetPos);
-
-        if (!m_wasSeen)
-        {
-            m_reactionTimer = Config::MILITARY_REACTION_TIME;
-            m_alertTimer    = Config::MILITARY_ALERT_STATE_TIME;
-            m_stateManager.SetState(EntityState::Alert);
-
-            if (ctx.audio != nullptr)
-            {
-                if (ctx.audio->HasSound(Config::SOUND_ID_REPORT))
-                {
-                    ctx.audio->PlaySound(Config::SOUND_ID_REPORT);
-                }
-                if (ctx.audio->HasSound(Config::SOUND_ID_ALERT))
-                {
-                    ctx.audio->PlaySound(Config::SOUND_ID_ALERT);
-                }
-            }
-        }
-
-        if (!m_isReloading && m_reactionTimer <= 0.f)
-        {
-            if (m_ammo <= 0)
-            {
-                StartReload(ctx);
-            }
-            else
-            {
-                TryFire(ctx, false);
-            }
-        }
+        UpdateCombat(ctx, targetPos);
     }
     else
     {
-        m_hasTarget = false;
-        m_reactionTimer = 0.f;
-
-        if (m_isReloading)
-        {
-            m_velocity.x = 0.f;
-        }
-        else
-        {
-            UpdatePatrol(ctx);
-        }
-
-        sf::Vector2f forward = GetEyePosition();
-        forward.x += static_cast<float>(m_lookDir) * 100.f;
-        UpdateWeaponAim(forward);
-
-        if (m_ammo <= 0 && !m_isReloading)
-        {
-            StartReload(ctx);
-        }
+        UpdateWithoutTarget(ctx);
     }
 
     m_wasSeen = seesTarget;
+}
+
+bool Military::IsHostileAvatar(const GameContext& ctx) const
+{
+    return ctx.avatarIsParasite ||
+           (m_knownHostileHost != nullptr && ctx.playerAvatar == m_knownHostileHost);
+}
+
+bool Military::TryGetVisibleTarget(const GameContext& ctx, sf::Vector2f& targetPos) const
+{
+    if (ctx.playerAvatar == nullptr || ctx.playerAvatar->IsDead() || !IsHostileAvatar(ctx))
+    {
+        return false;
+    }
+
+    sf::FloatRect bounds = ctx.playerAvatar->GetBounds();
+    targetPos = sf::Vector2f(bounds.left + bounds.width / 2.f,
+                             bounds.top + bounds.height / 2.f);
+
+    return Raycast::CanSee(*ctx.levelMap,
+                           GetEyePosition(),
+                           targetPos,
+                           Config::MILITARY_VIEW_RANGE,
+                           Config::MILITARY_FOV_COSINE,
+                           GetViewDirection());
+}
+
+void Military::UpdateCombat(const GameContext& ctx, const sf::Vector2f& targetPos)
+{
+    m_hasTarget = true;
+    m_velocity.x = 0.f;
+
+    RememberPosition(targetPos);
+    SetLookDir(targetPos.x >= m_hitbox.getPosition().x ? 1 : -1);
+    UpdateWeaponAim(targetPos);
+
+    if (!m_wasSeen)
+    {
+        AlertOnSight(ctx);
+    }
+
+    if (m_isReloading || m_reactionTimer > 0.f)
+    {
+        return;
+    }
+
+    if (m_ammo <= 0)
+    {
+        StartReload(ctx);
+    }
+    else
+    {
+        TryFire(ctx, false);
+    }
+}
+
+void Military::AlertOnSight(const GameContext& ctx)
+{
+    m_reactionTimer = Config::MILITARY_REACTION_TIME;
+    m_alertTimer    = Config::MILITARY_ALERT_STATE_TIME;
+    m_stateManager.SetState(EntityState::Alert);
+
+    if (ctx.audio == nullptr)
+    {
+        return;
+    }
+
+    if (ctx.audio->HasSound(Config::SOUND_ID_REPORT))
+    {
+        ctx.audio->PlaySound(Config::SOUND_ID_REPORT);
+    }
+
+    if (ctx.audio->HasSound(Config::SOUND_ID_ALERT))
+    {
+        ctx.audio->PlaySound(Config::SOUND_ID_ALERT);
+    }
+}
+
+void Military::UpdateWithoutTarget(const GameContext& ctx)
+{
+    m_hasTarget = false;
+    m_reactionTimer = 0.f;
+
+    if (m_hasMemory)
+    {
+        UpdateSearch(ctx, !m_isReloading);
+    }
+    else
+    {
+        UpdatePatrolOrReload(ctx);
+    }
+
+    ReloadIfEmpty(ctx);
+}
+
+void Military::UpdatePatrolOrReload(const GameContext& ctx)
+{
+    if (m_isReloading)
+    {
+        m_velocity.x = 0.f;
+    }
+    else
+    {
+        UpdatePatrol(ctx);
+    }
+
+    sf::Vector2f forward = GetEyePosition();
+    forward.x += static_cast<float>(m_lookDir) * 100.f;
+    UpdateWeaponAim(forward);
+}
+
+void Military::ReloadIfEmpty(const GameContext& ctx)
+{
+    if (m_ammo <= 0 && !m_isReloading)
+    {
+        StartReload(ctx);
+    }
 }
 
 void Military::UpdatePatrol(const GameContext& ctx)
@@ -3886,22 +4298,8 @@ void Military::UpdatePatrol(const GameContext& ctx)
         return;
     }
 
-    const float tileSize = static_cast<float>(ctx.levelMap->GetTileSize());
-    sf::FloatRect bounds = GetBounds();
-
-    auto isSolidAt = [&](float x, float y)
-    {
-        int tx = static_cast<int>(std::floor(x / tileSize));
-        int ty = static_cast<int>(std::floor(y / tileSize));
-        return ctx.levelMap->IsSolid(tx, ty, Config::EntityType::Military);
-    };
-
-    float aheadX = m_patrolDir > 0.f ? bounds.left + bounds.width + 4.f
-                                    : bounds.left - 4.f;
-    bool wallAhead   = isSolidAt(aheadX, bounds.top + bounds.height * 0.5f);
-    bool groundAhead = isSolidAt(aheadX, bounds.top + bounds.height + 4.f);
-
-    if (wallAhead || !groundAhead)
+    int dir = m_patrolDir > 0.f ? 1 : -1;
+    if (IsPathBlocked(ctx, dir))
     {
         m_patrolDir = -m_patrolDir;
     }
@@ -3910,7 +4308,179 @@ void Military::UpdatePatrol(const GameContext& ctx)
     SetLookDir(m_patrolDir > 0.f ? 1 : -1);
 }
 
+void Military::UpdateSearch(const GameContext& ctx, bool canMove)
+{
+    if (m_isSearchScanning)
+    {
+        m_velocity.x = 0.f;
+        UpdateSearchAim(ctx);
+        return;
+    }
+
+    if (!m_isOnGround)
+    {
+        StopAndAimAtMemory();
+        return;
+    }
+
+    float dx = m_memoryPos.x - m_hitbox.getPosition().x;
+
+    if (std::abs(dx) <= Config::MILITARY_SEARCH_STOP_DISTANCE)
+    {
+        BeginSearchScan(ctx);
+        return;
+    }
+
+    int dir = dx > 0.f ? 1 : -1;
+    SetLookDir(dir);
+
+    if (IsPathBlocked(ctx, dir))
+    {
+        BeginSearchScan(ctx);
+        return;
+    }
+
+    if (!canMove)
+    {
+        StopAndAimAtMemory();
+        return;
+    }
+
+    m_velocity.x = static_cast<float>(dir) * Config::MILITARY_PATROL_SPEED;
+    UpdateWeaponAim(m_memoryPos);
+}
+
+void Military::BeginSearchScan(const GameContext& ctx)
+{
+    m_velocity.x = 0.f;
+    m_isSearchScanning = true;
+    m_scanTimer = 0.f;
+    UpdateSearchAim(ctx);
+}
+
+void Military::StopAndAimAtMemory()
+{
+    m_velocity.x = 0.f;
+    UpdateWeaponAim(m_memoryPos);
+}
+
+void Military::UpdateSearchAim(const GameContext& ctx)
+{
+    m_scanTimer += ctx.dt;
+
+    sf::Vector2f eye = GetEyePosition();
+    sf::Vector2f target = GetScanTarget(eye);
+
+    UpdateWeaponAim(target);
+    SetLookDir(target.x >= eye.x ? 1 : -1);
+}
+
+sf::Vector2f Military::GetScanTarget(const sf::Vector2f& eye) const
+{
+    float cycleTime = Config::MILITARY_SCAN_SEGMENT_TIME * 4.f;
+    float phase = std::fmod(m_scanTimer, cycleTime);
+    int segment = static_cast<int>(phase / Config::MILITARY_SCAN_SEGMENT_TIME);
+
+    sf::Vector2f target = eye;
+    float horizontal = Config::MILITARY_SCAN_HORIZONTAL;
+    float vertical = Config::MILITARY_SCAN_VERTICAL;
+
+    switch (segment)
+    {
+        case 0:
+            target.x += m_lastSeenDir * horizontal;
+            break;
+        case 1:
+            target.x += m_lastSeenDir * horizontal * 0.5f;
+            target.y -= vertical;
+            break;
+        case 2:
+            target.x -= m_lastSeenDir * horizontal * 0.5f;
+            target.y -= vertical;
+            break;
+        default:
+            target.x -= m_lastSeenDir * horizontal;
+            break;
+    }
+
+    return target;
+}
+
+bool Military::IsSolidAt(const GameContext& ctx, float x, float y) const
+{
+    float tileSize = static_cast<float>(ctx.levelMap->GetTileSize());
+    int tileX = static_cast<int>(std::floor(x / tileSize));
+    int tileY = static_cast<int>(std::floor(y / tileSize));
+    return ctx.levelMap->IsSolid(tileX, tileY, Config::EntityType::Military);
+}
+
+bool Military::IsPathBlocked(const GameContext& ctx, int direction) const
+{
+    sf::FloatRect bounds = GetBounds();
+    float aheadX = direction > 0 ? bounds.left + bounds.width + 4.f
+                                 : bounds.left - 4.f;
+
+    bool wallAhead = IsSolidAt(ctx, aheadX, bounds.top + bounds.height * 0.5f);
+    bool groundAhead = IsSolidAt(ctx, aheadX, bounds.top + bounds.height + 4.f);
+
+    return wallAhead || !groundAhead;
+}
+
+void Military::RememberPosition(const sf::Vector2f& position)
+{
+    m_memoryPos = position;
+
+    float dx = position.x - m_hitbox.getPosition().x;
+    if (std::abs(dx) > 2.f)
+    {
+        m_lastSeenDir = dx >= 0.f ? 1.f : -1.f;
+    }
+
+    m_memoryTimer = Config::MILITARY_SEARCH_TIME;
+    m_hasMemory = true;
+    m_isSearchScanning = false;
+    m_scanTimer = 0.f;
+}
+
+void Military::ReceiveReport(Host* host, const sf::Vector2f& position)
+{
+    if (host == nullptr || IsDead() || IsPlayerControlled())
+    {
+        return;
+    }
+
+    m_knownHostileHost = host;
+    RememberPosition(position);
+}
+
+void Military::ReceiveParasiteReport(const sf::Vector2f& position)
+{
+    if (IsDead() || IsPlayerControlled())
+    {
+        return;
+    }
+
+    RememberPosition(position);
+}
+
+void Military::HearNoise(const NoiseEvent& noise)
+{
+    if (IsDead() || IsPlayerControlled() || m_hasTarget || noise.source == this)
+    {
+        return;
+    }
+
+    RememberPosition(noise.position);
+}
+
 void Military::UpdateTimers(const GameContext& ctx)
+{
+    UpdateActionTimers(ctx);
+    UpdateSearchTimers(ctx);
+    UpdateReloadTimer(ctx);
+}
+
+void Military::UpdateActionTimers(const GameContext& ctx)
 {
     m_weaponAnim.Update(ctx.dt);
 
@@ -3946,19 +4516,46 @@ void Military::UpdateTimers(const GameContext& ctx)
             m_stateManager.SetState(EntityState::Idle);
         }
     }
+}
 
-    if (m_isReloading)
+void Military::UpdateSearchTimers(const GameContext& ctx)
+{
+    if (m_memoryTimer > 0.f)
     {
-        m_reloadTimer -= ctx.dt;
-        if (m_reloadTimer <= 0.f)
+        m_memoryTimer -= ctx.dt;
+        if (m_memoryTimer <= 0.f)
         {
-            m_isReloading = false;
-            m_ammo = Config::MILITARY_AMMO;
+            m_memoryTimer = 0.f;
+            m_hasMemory = false;
+        }
+    }
 
-            if (m_stateManager.GetState() == EntityState::Reload)
-            {
-                m_stateManager.SetState(EntityState::Idle);
-            }
+    if (m_reportTimer > 0.f)
+    {
+        m_reportTimer -= ctx.dt;
+        if (m_reportTimer <= 0.f)
+        {
+            m_reportTimer = 0.f;
+        }
+    }
+}
+
+void Military::UpdateReloadTimer(const GameContext& ctx)
+{
+    if (!m_isReloading)
+    {
+        return;
+    }
+
+    m_reloadTimer -= ctx.dt;
+    if (m_reloadTimer <= 0.f)
+    {
+        m_isReloading = false;
+        m_ammo = Config::MILITARY_AMMO;
+
+        if (m_stateManager.GetState() == EntityState::Reload)
+        {
+            m_stateManager.SetState(EntityState::Idle);
         }
     }
 }
@@ -3972,6 +4569,22 @@ void Military::UpdateWeaponAim(sf::Vector2f point)
     {
         m_aimAngle = std::atan2(direction.y, direction.x) * Config::RAD_TO_DEG;
     }
+}
+
+bool Military::CanSeePoint(const Map& map, const sf::Vector2f& point) const
+{
+    return Raycast::CanSee(map,
+                           GetEyePosition(),
+                           point,
+                           Config::MILITARY_VIEW_RANGE,
+                           Config::MILITARY_FOV_COSINE,
+                           GetViewDirection());
+}
+
+sf::Vector2f Military::GetViewDirection() const
+{
+    float radians = m_aimAngle / Config::RAD_TO_DEG;
+    return sf::Vector2f(std::cos(radians), std::sin(radians));
 }
 
 void Military::TryFire(const GameContext& ctx, bool fromPlayer)
@@ -3989,9 +4602,19 @@ void Military::TryFire(const GameContext& ctx, bool fromPlayer)
 
     float radians = m_aimAngle / Config::RAD_TO_DEG;
     sf::Vector2f direction(std::cos(radians), std::sin(radians));
+    sf::Vector2f muzzlePosition = GetMuzzlePosition();
 
-    ctx.bullets->Spawn(GetMuzzlePosition(), direction,
+    ctx.bullets->Spawn(muzzlePosition, direction,
                        Config::MILITARY_SHOT_DAMAGE, fromPlayer);
+
+    if (ctx.noises != nullptr)
+    {
+        ctx.noises->push_back({muzzlePosition,
+                               Config::MILITARY_GUNSHOT_HEARING_RADIUS,
+                               NoiseType::Gunshot,
+                               this,
+                               fromPlayer});
+    }
 
     if (ctx.audio != nullptr)
     {
@@ -4029,25 +4652,23 @@ void Military::StartReload(const GameContext& ctx)
 void Military::OnPossessed()
 {
     Host::OnPossessed();
-
-    m_hasTarget     = false;
-    m_wasSeen       = false;
-    m_reactionTimer = 0.f;
-    m_attackTimer   = 0.f;
-    m_alertTimer    = 0.f;
-    m_fireTimer     = 0.15f;
+    ResetCombatState(0.15f);
 }
 
 void Military::OnEjected()
 {
     Host::OnEjected();
+    ResetCombatState(0.3f);
+}
 
+void Military::ResetCombatState(float fireCooldown)
+{
     m_hasTarget     = false;
     m_wasSeen       = false;
     m_reactionTimer = 0.f;
     m_attackTimer   = 0.f;
     m_alertTimer    = 0.f;
-    m_fireTimer     = 0.3f;
+    m_fireTimer     = fireCooldown;
 }
 
 sf::Vector2f Military::GetEyePosition() const
@@ -4092,7 +4713,7 @@ void Military::Draw(sf::RenderWindow& window)
     m_weaponAnim.Apply(m_weapon);
     window.draw(m_weapon);
 
-    if (m_hasTarget || m_alertTimer > 0.f)
+    if (m_hasTarget || m_alertTimer > 0.f || m_hasMemory)
     {
         DrawAlertMark(window);
     }
@@ -4127,6 +4748,9 @@ Code:
 #include <SFML/Graphics.hpp>
 #include "Entities/Host/Host.hpp"
 
+class Map;
+struct NoiseEvent;
+
 class Military : public Host
 {
 public:
@@ -4137,6 +4761,15 @@ public:
     int  GetAmmo()      const { return m_ammo; }
     bool IsReloading()  const { return m_isReloading; }
     bool HasTarget()    const { return m_hasTarget; }
+
+    bool CanSeePoint(const Map& map, const sf::Vector2f& point) const;
+    void MarkHostileHost(Host* host) { m_knownHostileHost = host; }
+    Host* GetKnownHostileHost() const { return m_knownHostileHost; }
+    bool CanReport() const { return m_reportTimer <= 0.f; }
+    void MarkReportSent() { m_reportTimer = Config::MILITARY_REPORT_INTERVAL; }
+    void ReceiveReport(Host* host, const sf::Vector2f& position);
+    void ReceiveParasiteReport(const sf::Vector2f& position);
+    void HearNoise(const NoiseEvent& noise);
 
 protected:
     Config::EntityType GetEntityType() const override { return Config::EntityType::Military; }
@@ -4152,9 +4785,37 @@ protected:
     void OnEjected() override;
 
 private:
+    void InitGraphics();
+    void InitWeapon();
+
     void UpdateTimers(const GameContext& ctx);
+    void UpdateActionTimers(const GameContext& ctx);
+    void UpdateSearchTimers(const GameContext& ctx);
+    void UpdateReloadTimer(const GameContext& ctx);
+
+    bool IsHostileAvatar(const GameContext& ctx) const;
+    bool TryGetVisibleTarget(const GameContext& ctx, sf::Vector2f& targetPos) const;
+    void UpdateCombat(const GameContext& ctx, const sf::Vector2f& targetPos);
+    void AlertOnSight(const GameContext& ctx);
+    void UpdateWithoutTarget(const GameContext& ctx);
+    void UpdatePatrolOrReload(const GameContext& ctx);
+    void ReloadIfEmpty(const GameContext& ctx);
+    void ResetCombatState(float fireCooldown);
+
     void UpdatePatrol(const GameContext& ctx);
+    void UpdateSearch(const GameContext& ctx, bool canMove);
+    void UpdateSearchAim(const GameContext& ctx);
+    void BeginSearchScan(const GameContext& ctx);
+    void StopAndAimAtMemory();
+    sf::Vector2f GetScanTarget(const sf::Vector2f& eye) const;
+
+    bool IsSolidAt(const GameContext& ctx, float x, float y) const;
+    bool IsPathBlocked(const GameContext& ctx, int direction) const;
+
+    void RememberPosition(const sf::Vector2f& position);
     void UpdateWeaponAim(sf::Vector2f point);
+
+    sf::Vector2f GetViewDirection() const;
     void TryFire(const GameContext& ctx, bool fromPlayer);
     void StartReload(const GameContext& ctx);
     void DrawAlertMark(sf::RenderWindow& window);
@@ -4174,10 +4835,20 @@ private:
     float m_attackTimer   = 0.f;
     float m_alertTimer    = 0.f;
     float m_patrolDir     = 1.f;
+    float m_memoryTimer   = 0.f;
+    float m_lastSeenDir   = 1.f;
+    float m_scanTimer     = 0.f;
+    float m_reportTimer   = 0.f;
 
-    bool m_isReloading = false;
-    bool m_hasTarget   = false;
-    bool m_wasSeen     = false;
+    bool m_isReloading      = false;
+    bool m_hasTarget        = false;
+    bool m_wasSeen          = false;
+    bool m_hasMemory        = false;
+    bool m_isSearchScanning = false;
+
+    sf::Vector2f m_memoryPos{0.f, 0.f};
+
+    Host* m_knownHostileHost = nullptr;
 
     int m_ammo = Config::MILITARY_AMMO;
 };
@@ -4185,9 +4856,9 @@ private:
 Path to file: ./src/Entities/Parasite/Parasite.cpp
 Code:
 #include "Entities/Parasite/Parasite.hpp"
+#include "Core/AI/NoiseEvent.hpp"
 #include "Core/Config.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
-#include "Core/Config.hpp"
 #include "Core/Utils/StringUtils/StringUtils.hpp"
 
 using namespace Config;
@@ -4350,6 +5021,19 @@ bool Parasite::TryBreakTile(int x, int y, const GameContext& ctx)
 
     ctx.levelMap->BreakTile(x, y);
     ctx.audio->PlaySound(SOUND_ID_BREAK_GLASS);
+
+    if (ctx.noises != nullptr)
+    {
+        float tileSize = static_cast<float>(ctx.levelMap->GetTileSize());
+        sf::Vector2f noisePos(x * tileSize + tileSize / 2.f,
+                              y * tileSize + tileSize / 2.f);
+        ctx.noises->push_back({noisePos,
+                               Config::MILITARY_GLASS_HEARING_RADIUS,
+                               NoiseType::Glass,
+                               this,
+                               true});
+    }
+
     return true;
 }
 
@@ -5237,6 +5921,11 @@ void StatePlaying::HandleInput(const sf::Event& event)
     }
 }
 
+void StatePlaying::Pause()
+{
+    m_data->sound.StopSound(Config::SOUND_ID_HEARTBEAT);
+}
+
 void StatePlaying::Update(float dt)
 {
     LevelInput input;
@@ -5252,11 +5941,11 @@ void StatePlaying::Update(float dt)
                           m_level.GetStats().syringesCollected);
     }
 
-    UpdateHUD();
+    UpdateHUD(dt);
     HandleLevelResult();
 }
 
-void StatePlaying::UpdateHUD()
+void StatePlaying::UpdateHUD(float dt)
 {
     LivingEntity* avatar = m_level.GetAvatar();
     m_floatingHud.SetPosition(avatar->GetPosition());
@@ -5271,7 +5960,8 @@ void StatePlaying::UpdateHUD()
         Military* military = dynamic_cast<Military*>(host);
 
         if (military != nullptr)
-            m_floatingHud.UpdateAmmo(military->GetAmmo(), Config::MILITARY_AMMO);
+            m_floatingHud.UpdateAmmo(military->GetAmmo(), Config::MILITARY_AMMO,
+                                     military->IsReloading(), dt);
         else
             m_floatingHud.HideAmmo();
 
@@ -5281,11 +5971,6 @@ void StatePlaying::UpdateHUD()
 
             if (military != nullptr)
             {
-                if (military->IsReloading())
-                {
-                    hint += ToSfStringFromUtf8("\nПерезарядка...");
-                }
-
                 hint += ToSfStringFromUtf8("\nЛКМ: Огонь | ПКМ: Высвободиться");
             }
             else
@@ -5379,9 +6064,10 @@ public:
     void HandleInput(const sf::Event& event) override;
     void Update(float dt) override;
     void Draw() override;
+    void Pause() override;
 
 private:
-    void UpdateHUD();
+    void UpdateHUD(float dt);
     void HandleLevelResult();
 
     GameDataRef m_data;
@@ -5761,7 +6447,10 @@ private:
 Path to file: ./src/UI/EntityHUD/EntityHUD.cpp
 Code:
 #include "EntityHUD.hpp"
+
 #include <algorithm>
+#include <cmath>
+
 #include "Core/Config.hpp"
 
 EntityHUD::EntityHUD() : m_maxWidth(Config::PLAYER_HUD_WIDTH) {}
@@ -5789,7 +6478,8 @@ void EntityHUD::SetPosition(sf::Vector2f entityPosition)
 
 void EntityHUD::Update(float currentValue, float maxValue, sf::Color barColor)
 {
-    if (maxValue <= 0) return;
+    if (maxValue <= 0)
+        return;
 
     float percentage = std::clamp(currentValue / maxValue, 0.f, 1.f);
 
@@ -5797,7 +6487,7 @@ void EntityHUD::Update(float currentValue, float maxValue, sf::Color barColor)
     m_fgBar.setFillColor(barColor);
 }
 
-void EntityHUD::UpdateAmmo(int current, int maxAmmo)
+void EntityHUD::UpdateAmmo(int current, int maxAmmo, bool isReloading, float dt)
 {
     if (maxAmmo <= 0)
     {
@@ -5806,12 +6496,13 @@ void EntityHUD::UpdateAmmo(int current, int maxAmmo)
     }
 
     m_showAmmo = true;
+    m_animTime += dt;
 
     if (static_cast<int>(m_ammoDots.size()) != maxAmmo)
     {
         m_ammoDots.resize(maxAmmo);
 
-        for (auto& dot : m_ammoDots)
+        for (auto &dot : m_ammoDots)
         {
             dot.setRadius(Config::AMMO_DOT_RADIUS);
             dot.setOrigin(Config::AMMO_DOT_RADIUS, Config::AMMO_DOT_RADIUS);
@@ -5822,10 +6513,31 @@ void EntityHUD::UpdateAmmo(int current, int maxAmmo)
         UpdateAmmoPositions();
     }
 
+    float pulse = 1.f * std::sin(m_animTime * Config::AMMO_DOT_RELOAD_PULSE_SPEED);
+
     for (int i = 0; i < maxAmmo; ++i)
     {
-        m_ammoDots[i].setFillColor(i < current ? Config::AMMO_DOT_FILL_COLOR
-                                               : Config::AMMO_DOT_EMPTY_COLOR);
+        sf::CircleShape &dot = m_ammoDots[i];
+
+        if (i < current)
+        {
+            dot.setFillColor(Config::AMMO_DOT_FILL_COLOR);
+        }
+        else if (isReloading)
+        {
+            const sf::Color &empty = Config::AMMO_DOT_EMPTY_COLOR;
+            const sf::Color &reload = Config::AMMO_DOT_RELOAD_COLOR;
+
+            dot.setFillColor(sf::Color(
+                static_cast<sf::Uint8>(empty.r + (reload.r - empty.r) * pulse),
+                static_cast<sf::Uint8>(empty.g + (reload.g - empty.g) * pulse),
+                static_cast<sf::Uint8>(empty.b + (reload.b - empty.b) * pulse),
+                static_cast<sf::Uint8>(empty.a + (reload.a - empty.a) * pulse)));
+        }
+        else
+        {
+            dot.setFillColor(Config::AMMO_DOT_EMPTY_COLOR);
+        }
     }
 }
 
@@ -5849,11 +6561,11 @@ void EntityHUD::UpdateAmmoPositions()
     }
 }
 
-void EntityHUD::Draw(sf::RenderWindow& window)
+void EntityHUD::Draw(sf::RenderWindow &window)
 {
     if (m_showAmmo)
     {
-        for (const auto& dot : m_ammoDots)
+        for (const auto &dot : m_ammoDots)
         {
             window.draw(dot);
         }
@@ -5878,7 +6590,7 @@ public:
     void SetPosition(sf::Vector2f entityPosition);
 
     void Update(float currentValue, float maxValue, sf::Color barColor);
-    void UpdateAmmo(int current, int maxAmmo);
+    void UpdateAmmo(int current, int maxAmmo, bool isReloading, float dt);
     void HideAmmo();
     void Draw(sf::RenderWindow& window);
 
@@ -5891,6 +6603,7 @@ private:
     std::vector<sf::CircleShape> m_ammoDots;
     sf::Vector2f m_entityPosition{0.f, 0.f};
     bool m_showAmmo = false;
+    float m_animTime = 0.f;
 
     float m_maxWidth;
 };

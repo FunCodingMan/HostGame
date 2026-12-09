@@ -3,6 +3,7 @@
 #include <memory>
 #include <vector>
 #include <string>
+#include "Core/AI/NoiseEvent.hpp"
 #include "Core/LevelLogic/LevelStats.hpp"
 #include "Core/Map/Map.hpp"
 #include "Core/Camera/Camera.hpp"
@@ -42,9 +43,12 @@ public:
 private:
     void UpdateCamera(float dt, const LevelInput& input);
     sf::Vector2f MapMouseToWorld(const LevelInput& input) const;
-    GameContext BuildContext(float dt, const LevelInput& input);
+    GameContext BuildContext(float dt,
+                             const LevelInput& input,
+                             std::vector<NoiseEvent>& noises);
     void UpdateEntities(const GameContext& ctx);
-    void UpdateBulletManager(float dt);
+    void UpdateBulletManager(const GameContext& ctx);
+    void HandleNoises(const std::vector<NoiseEvent>& noises);
     void DrawHosts(sf::RenderWindow& window, bool dead);
 
     void HandleBullets();
