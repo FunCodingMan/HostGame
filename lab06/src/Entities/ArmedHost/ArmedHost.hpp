@@ -32,6 +32,7 @@ public:
     void ReceiveReport(Host* host, const sf::Vector2f& position);
     void ReceiveParasiteReport(const sf::Vector2f& position);
     void HearNoise(const NoiseEvent& noise);
+    void OnDamagedFrom(const sf::Vector2f& sourcePosition) override;
 
 protected:
     const char* GetJumpSound() const override { return Config::SOUND_ID_JUMP; }

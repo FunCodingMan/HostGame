@@ -91,6 +91,7 @@ void Level::Update(float dt, const LevelInput& input)
 
     UpdateEntities(ctx);
     UpdateBulletManager(ctx);
+    HandleGunshotWitnesses(noises);
     HandleNoises(noises);
 
     HandleBullets();
@@ -163,6 +164,37 @@ void Level::UpdateBulletManager(const GameContext& ctx)
                                NoiseType::Glass,
                                nullptr,
                                false});
+    }
+}
+
+void Level::HandleGunshotWitnesses(const std::vector<NoiseEvent>& noises)
+{
+    for (const NoiseEvent& noise : noises)
+    {
+        if (!noise.fromPlayer || noise.type != NoiseType::Gunshot)
+        {
+            continue;
+        }
+
+        Host* shooter = dynamic_cast<Host*>(noise.source);
+        if (shooter == nullptr || shooter->IsDead() || !shooter->IsPlayerControlled())
+        {
+            continue;
+        }
+
+        for (auto& enemy : m_hosts)
+        {
+            if (enemy.get() == shooter || enemy->IsDead() || enemy->IsPlayerControlled())
+            {
+                continue;
+            }
+
+            ArmedHost* witness = dynamic_cast<ArmedHost*>(enemy.get());
+            if (witness != nullptr && IsArmedWitness(*witness, shooter->GetPosition()))
+            {
+                witness->MarkHostileHost(shooter);
+            }
+        }
     }
 }
 
@@ -260,6 +292,7 @@ void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
         }
         else
         {
+            enemy->OnDamagedFrom(bullet.origin);
             PlayDamageSound(*enemy);
         }
 
@@ -340,14 +373,14 @@ void Level::HandlePossessionWitnesses(Host* possessedHost)
         }
 
         ArmedHost* armedHost = dynamic_cast<ArmedHost*>(enemy.get());
-        if (armedHost != nullptr && IsPossessionWitness(*armedHost, possessionPos))
+        if (armedHost != nullptr && IsArmedWitness(*armedHost, possessionPos))
         {
             armedHost->MarkHostileHost(possessedHost);
         }
     }
 }
 
-bool Level::IsPossessionWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const
+bool Level::IsArmedWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const
 {
     return armedHost.HasTarget() || armedHost.CanSeePoint(m_map, position);
 }

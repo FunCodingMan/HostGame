@@ -18,6 +18,7 @@ public:
 
     virtual void OnPossessed();
     virtual void OnEjected();
+    virtual void OnDamagedFrom(const sf::Vector2f& sourcePosition);
     void Kill() { Die(); }
 
     float GetCorpseTime() const { return m_corpseTimer; }

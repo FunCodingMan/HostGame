@@ -356,6 +356,16 @@ void ArmedHost::HearNoise(const NoiseEvent& noise)
     RememberPosition(noise.position);
 }
 
+void ArmedHost::OnDamagedFrom(const sf::Vector2f& sourcePosition)
+{
+    if (IsDead() || IsPlayerControlled())
+    {
+        return;
+    }
+
+    RememberPosition(sourcePosition);
+}
+
 void ArmedHost::UpdateTimers(const GameContext& ctx)
 {
     UpdateActionTimers(ctx);

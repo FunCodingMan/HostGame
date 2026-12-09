@@ -36,6 +36,7 @@ void BulletManager::Spawn(sf::Vector2f origin, sf::Vector2f direction, float dam
 
         bullet.active = true;
         bullet.fromPlayer = fromPlayer;
+        bullet.origin = origin;
         bullet.position = origin;
         bullet.velocity = unitDir * Config::BULLET_SPEED;
         bullet.angleDeg = std::atan2(unitDir.y, unitDir.x) * Config::RAD_TO_DEG;

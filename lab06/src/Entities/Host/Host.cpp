@@ -104,6 +104,10 @@ void Host::OnEjected()
     m_stateManager.SetState(EntityState::Idle);
 }
 
+void Host::OnDamagedFrom(const sf::Vector2f&)
+{
+}
+
 void Host::Draw(sf::RenderWindow& window)
 {
     if (!m_isDead)

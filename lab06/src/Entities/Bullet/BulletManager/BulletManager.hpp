@@ -11,6 +11,7 @@ struct Bullet
 {
     bool active = false;
     bool fromPlayer = false;
+    sf::Vector2f origin{0.f, 0.f};
     sf::Vector2f position{0.f, 0.f};
     sf::Vector2f velocity{0.f, 0.f};
     float angleDeg = 0.f;

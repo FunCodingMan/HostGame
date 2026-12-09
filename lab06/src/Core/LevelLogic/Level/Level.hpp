@@ -48,6 +48,7 @@ private:
                              std::vector<NoiseEvent>& noises);
     void UpdateEntities(const GameContext& ctx);
     void UpdateBulletManager(const GameContext& ctx);
+    void HandleGunshotWitnesses(const std::vector<NoiseEvent>& noises);
     void HandleNoises(const std::vector<NoiseEvent>& noises);
     void DrawHosts(sf::RenderWindow& window, bool dead);
 
@@ -61,7 +62,7 @@ private:
     bool CanPossessHost() const;
     void PossessHost(Host* host);
     void HandlePossessionWitnesses(Host* possessedHost);
-    bool IsPossessionWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const;
+    bool IsArmedWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const;
 
     void HandleArmedReports();
     bool CanArmedReport(const ArmedHost* reporter, bool reportingHost) const;
