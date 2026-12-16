@@ -428,6 +428,45 @@ namespace Config
     inline const sf::Color TURRET_WRECK_COLOR  = sf::Color(70, 70, 76);
     inline const sf::Color TURRET_ROCKET_COLOR = sf::Color(255, 80, 35);
 
+    inline constexpr float BOSS_SPRITE_SCALE        = 2.f;
+    inline constexpr int   BOSS_FRAME_WIDTH         = 128;
+    inline constexpr int   BOSS_FRAME_HEIGHT        = 96;
+    inline constexpr float BOSS_SPRITE_ORIGIN_X     = 48.f;
+    inline constexpr float BOSS_SPRITE_ORIGIN_Y     = 93.f;
+    inline constexpr float BOSS_HITBOX_WIDTH        = 96.f;
+    inline constexpr float BOSS_HITBOX_HEIGHT       = 124.f;
+    inline constexpr float BOSS_WALK_SPEED_PHASE1   = 57.f;
+    inline constexpr float BOSS_WALK_SPEED_PHASE2   = 69.f;
+    inline constexpr float BOSS_WALK_SPEED_PHASE3   = 88.f;
+    inline constexpr float BOSS_WALK_ANIM_TIME_SCALE = 1.8f;
+    inline constexpr float BOSS_IDLE_TIME_MIN       = 1.2f;
+    inline constexpr float BOSS_IDLE_TIME_MAX       = 2.6f;
+    inline constexpr float BOSS_WALK_TIME_MIN       = 2.4f;
+    inline constexpr float BOSS_WALK_TIME_MAX       = 4.8f;
+
+    inline constexpr float BOSS_SHIELD_RADIUS        = 92.f;
+    inline constexpr float BOSS_SHIELD_Y_SCALE       = 0.78f;
+    inline constexpr float BOSS_SHIELD_OUTLINE       = 3.f;
+    inline constexpr float BOSS_SHIELD_HIT_TIME      = 0.35f;
+    inline constexpr float BOSS_SHIELD_OFF_TIME      = 0.6f;
+    inline constexpr float BOSS_STAGGER_TIME         = 1.4f;
+    inline constexpr float BOSS_PHASE_TRANSITION_TIME = 1.3f;
+
+    inline constexpr float GENERATOR_SIZE            = 56.f;
+    inline constexpr float GENERATOR_MAX_HEALTH      = 3.f;
+    inline constexpr float GENERATOR_CORE_RADIUS     = 12.f;
+    inline constexpr float GENERATOR_HIT_FLASH_TIME  = 0.12f;
+    inline constexpr float GENERATOR_HEALTH_BAR_WIDTH = 48.f;
+    inline constexpr float GENERATOR_HEALTH_BAR_HEIGHT = 4.f;
+    inline constexpr float GENERATOR_HEALTH_BAR_OFFSET = 38.f;
+
+    inline const sf::Color GENERATOR_BODY_COLOR      = sf::Color(52, 58, 66);
+    inline const sf::Color GENERATOR_EDGE_COLOR      = sf::Color(110, 122, 136);
+    inline const sf::Color GENERATOR_CORE_COLOR      = sf::Color(80, 200, 255);
+    inline const sf::Color GENERATOR_CORE_HIT_COLOR  = sf::Color(255, 245, 180);
+    inline const sf::Color GENERATOR_DEAD_CORE_COLOR = sf::Color(52, 52, 56);
+    inline const sf::Color BOSS_SHIELD_COLOR         = sf::Color(80, 180, 255);
+
     inline constexpr float LOS_STEP_SIZE       = 8.f;
 
     enum class TutorialStep

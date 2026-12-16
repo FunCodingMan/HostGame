@@ -8,6 +8,8 @@
 #include "Entities/Items/Syringe/Syringe.hpp"
 #include "Entities/Items/ArmorPlate/ArmorPlate.hpp"
 #include "Entities/Turret/Turret.hpp"
+#include "Entities/Boss/Boss.hpp"
+#include "Entities/Generator/Generator.hpp"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -255,5 +257,113 @@ void LevelLoader::LoadTurrets(const std::string& path,
         }
 
         out.push_back(std::move(turret));
+    }
+}
+std::unique_ptr<Boss> LevelLoader::LoadBoss(const std::string& path, const Map& map)
+{
+    std::ifstream file(path);
+    if (!file.is_open())
+    {
+        return nullptr;
+    }
+
+    std::string line;
+    int lineNum = 0;
+    while (std::getline(file, line))
+    {
+        ++lineNum;
+        if (line.empty() || line[0] == '#')
+        {
+            continue;
+        }
+
+        std::istringstream ss(line);
+        float x = 0.f;
+        float y = 0.f;
+        if (!(ss >> x >> y))
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " invalid format (expected 'x y')\n";
+            continue;
+        }
+
+        const sf::Vector2f feetPosition(x, y);
+        sf::FloatRect bounds(x - Config::BOSS_HITBOX_WIDTH / 2.f,
+                             y - Config::BOSS_HITBOX_HEIGHT,
+                             Config::BOSS_HITBOX_WIDTH,
+                             Config::BOSS_HITBOX_HEIGHT);
+
+        const float mapW = map.GetWidthInPixels();
+        const float mapH = map.GetHeightInPixels();
+        if (bounds.left < 0.f || bounds.top < 0.f ||
+            bounds.left + bounds.width > mapW || bounds.top + bounds.height > mapH)
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " cannot spawn boss at (" << x << "," << y
+                      << "): hitbox is outside map bounds\n";
+            continue;
+        }
+
+        sf::FloatRect collisionBounds = bounds;
+        collisionBounds.height -= 1.f;
+        if (IsBoundsBlocked(map, collisionBounds))
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " cannot spawn boss at (" << x << "," << y
+                      << "): hitbox overlaps a solid tile\n";
+            continue;
+        }
+
+        return std::make_unique<Boss>(feetPosition);
+    }
+
+    return nullptr;
+}
+
+void LevelLoader::LoadGenerators(const std::string& path,
+                                 std::vector<std::unique_ptr<Generator>>& out,
+                                 const Map& map)
+{
+    std::ifstream file(path);
+    if (!file.is_open())
+    {
+        return;
+    }
+
+    std::string line;
+    int lineNum = 0;
+    while (std::getline(file, line))
+    {
+        ++lineNum;
+        if (line.empty() || line[0] == '#')
+        {
+            continue;
+        }
+
+        std::istringstream ss(line);
+        float x = 0.f;
+        float y = 0.f;
+        if (!(ss >> x >> y))
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " invalid format (expected 'x y [health]')\n";
+            continue;
+        }
+
+        float health = Config::GENERATOR_MAX_HEALTH;
+        ss >> health;
+
+        std::unique_ptr<Generator> generator =
+            std::make_unique<Generator>(sf::Vector2f(x, y), health);
+
+        if (IsBoundsBlocked(map, generator->GetBounds()))
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " cannot spawn generator at (" << x << "," << y
+                      << "): hitbox overlaps a solid tile\n";
+            continue;
+        }
+
+        out.push_back(std::move(generator));
     }
 }

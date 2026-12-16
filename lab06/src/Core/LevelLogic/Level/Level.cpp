@@ -39,6 +39,8 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_armorPlates.clear();
     m_turrets.clear();
     m_dashHitTurrets.clear();
+    m_boss.reset();
+    m_generators.clear();
     m_bullets.Clear();
 
     sf::Vector2f spawnPosition(PARASITE_INITIAL_X, PARASITE_INITIAL_Y);
@@ -50,6 +52,8 @@ void Level::Load(const std::string& name, SoundManager& audio)
     LevelLoader::LoadSyringes("../assets/map/syringes_" + name + ".txt", m_syringes, m_map);
     LevelLoader::LoadArmorPlates("../assets/map/armor_" + name + ".txt", m_armorPlates, m_map);
     LevelLoader::LoadTurrets("../assets/map/turrets_" + name + ".txt", m_turrets, m_map);
+    m_boss = LevelLoader::LoadBoss("../assets/map/bosses_" + name + ".txt", m_map);
+    LevelLoader::LoadGenerators("../assets/map/generators_" + name + ".txt", m_generators, m_map);
 
     m_parasite.SetPlayerControlled(true);
     m_playerAvatar = &m_parasite;
@@ -156,6 +160,16 @@ void Level::UpdateEntities(const GameContext& ctx)
     for (auto& turret : m_turrets)
     {
         turret->Update(ctx);
+    }
+
+    for (auto& generator : m_generators)
+    {
+        generator->Update(ctx);
+    }
+
+    if (m_boss)
+    {
+        m_boss->Update(ctx);
     }
 }
 
@@ -371,6 +385,44 @@ void Level::HandleTurretDashDamage()
 
 void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
 {
+    if (m_boss && m_boss->IsShieldActive() &&
+        bounds.intersects(m_boss->GetShieldBounds()))
+    {
+        m_boss->OnShieldHit();
+        bullet.active = false;
+        return;
+    }
+
+    for (auto& generator : m_generators)
+    {
+        if (generator->IsDestroyed() || !bounds.intersects(generator->GetBounds()))
+        {
+            continue;
+        }
+
+        generator->TakeDamage(bullet.damage);
+        bullet.active = false;
+
+        if (m_boss)
+        {
+            m_boss->OnShieldHit();
+        }
+
+        if (generator->IsDestroyed())
+        {
+            if (AreAllGeneratorsDestroyed() && m_boss)
+            {
+                m_boss->OnGeneratorsDestroyed();
+            }
+        }
+        else
+        {
+            PlayDamageSound(*generator);
+        }
+
+        return;
+    }
+
     for (auto& turret : m_turrets)
     {
         if (turret->IsDead() || !bounds.intersects(turret->GetBounds()))
@@ -424,6 +476,24 @@ void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
 
         break;
     }
+}
+
+bool Level::AreAllGeneratorsDestroyed() const
+{
+    if (m_generators.empty())
+    {
+        return false;
+    }
+
+    for (const auto& generator : m_generators)
+    {
+        if (!generator->IsDestroyed())
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 void Level::PlayDamageSound(const LivingEntity& entity)
@@ -843,7 +913,17 @@ void Level::Draw(sf::RenderWindow& window)
 {
     m_map.Draw(window);
 
+    for (auto& generator : m_generators)
+    {
+        generator->Draw(window);
+    }
+
     DrawHosts(window, true);
+
+    if (m_boss)
+    {
+        m_boss->Draw(window);
+    }
 
     for (auto& turret : m_turrets)
     {

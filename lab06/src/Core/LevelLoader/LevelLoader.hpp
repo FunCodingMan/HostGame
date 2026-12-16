@@ -9,6 +9,8 @@ class Host;
 class Syringe;
 class ArmorPlate;
 class Turret;
+class Boss;
+class Generator;
 
 class LevelLoader
 {
@@ -28,6 +30,12 @@ public:
     static void LoadTurrets(const std::string& path,
                             std::vector<std::unique_ptr<Turret>>& out,
                             const Map& map);
+
+    static std::unique_ptr<Boss> LoadBoss(const std::string& path, const Map& map);
+
+    static void LoadGenerators(const std::string& path,
+                               std::vector<std::unique_ptr<Generator>>& out,
+                               const Map& map);
 
     static bool LoadParasiteSpawn(const std::string& path,
                                   const Map& map,

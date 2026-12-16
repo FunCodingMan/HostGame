@@ -1,0 +1,141 @@
+{
+  "frame_width": 128,
+  "frame_height": 96,
+  "layout": "horizontal strip",
+  "ground_y": 93,
+  "animations": {
+    "boot": {
+      "frames": 16,
+      "fps": 10,
+      "loop": false
+    },
+    "idle_phase1": {
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    },
+    "idle_phase2": {
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "idle_phase3": {
+      "frames": 8,
+      "fps": 13,
+      "loop": true
+    },
+    "alert": {
+      "frames": 8,
+      "fps": 10,
+      "loop": false
+    },
+    "hit": {
+      "frames": 5,
+      "fps": 14,
+      "loop": false
+    },
+    "phase_transition": {
+      "frames": 14,
+      "fps": 11,
+      "loop": false
+    },
+    "stagger": {
+      "frames": 8,
+      "fps": 9,
+      "loop": true
+    },
+    "overheat": {
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "death": {
+      "frames": 14,
+      "fps": 9,
+      "loop": false
+    },
+    "explosion": {
+      "frames": 16,
+      "fps": 12,
+      "loop": false
+    },
+    "wreck_idle": {
+      "frames": 8,
+      "fps": 9,
+      "loop": true
+    },
+    "shield_on": {
+      "frames": 7,
+      "fps": 12,
+      "loop": false
+    },
+    "shield_hit": {
+      "frames": 6,
+      "fps": 14,
+      "loop": false
+    },
+    "shield_off": {
+      "frames": 7,
+      "fps": 12,
+      "loop": false
+    },
+    "core_expose": {
+      "frames": 7,
+      "fps": 10,
+      "loop": false
+    },
+    "core_hit": {
+      "frames": 5,
+      "fps": 14,
+      "loop": false
+    },
+    "core_close": {
+      "frames": 7,
+      "fps": 10,
+      "loop": false
+    },
+    "rocket_launch": {
+      "frames": 14,
+      "fps": 12,
+      "loop": false
+    },
+    "fire": {
+      "frames": 6,
+      "fps": 15,
+      "loop": true
+    },
+    "laser_charge": {
+      "frames": 10,
+      "fps": 10,
+      "loop": false
+    },
+    "laser_fire": {
+      "frames": 8,
+      "fps": 15,
+      "loop": true
+    },
+    "laser_recover": {
+      "frames": 9,
+      "fps": 10,
+      "loop": false
+    },
+    "walk_phase1": {
+      "frames": 8,
+      "fps": 9,
+      "loop": true,
+      "pixels_per_cycle": 14
+    },
+    "walk_phase2": {
+      "frames": 8,
+      "fps": 11,
+      "loop": true,
+      "pixels_per_cycle": 14
+    },
+    "walk_phase3": {
+      "frames": 8,
+      "fps": 14,
+      "loop": true,
+      "pixels_per_cycle": 14
+    }
+  }
+}

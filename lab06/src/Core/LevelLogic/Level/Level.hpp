@@ -12,6 +12,8 @@
 #include "Entities/Items/Syringe/Syringe.hpp"
 #include "Entities/Items/ArmorPlate/ArmorPlate.hpp"
 #include "Entities/Turret/Turret.hpp"
+#include "Entities/Boss/Boss.hpp"
+#include "Entities/Generator/Generator.hpp"
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
@@ -36,6 +38,8 @@ public:
     const sf::View& GetView() const { return m_camera.GetView(); }
     LivingEntity* GetAvatar() const { return m_playerAvatar; }
     Host* GetCurrentHost() const { return m_currentHost; }
+    Boss* GetBoss() const { return m_boss.get(); }
+    const std::vector<std::unique_ptr<Generator>>& GetGenerators() const { return m_generators; }
     const Parasite& GetParasite() const { return m_parasite; }
     LevelResult GetResult() const { return m_result; }
     const LevelStats& GetStats() const { return m_stats; }
@@ -56,6 +60,7 @@ private:
     void DrawHosts(sf::RenderWindow& window, bool dead);
 
     void HandleBullets();
+    bool AreAllGeneratorsDestroyed() const;
     void HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds);
     void HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds);
     void HandleTurretDashDamage();
@@ -94,6 +99,8 @@ private:
     std::vector<std::unique_ptr<ArmorPlate>>  m_armorPlates;
     std::vector<std::unique_ptr<Turret>>      m_turrets;
     std::vector<Turret*>                      m_dashHitTurrets;
+    std::unique_ptr<Boss>                     m_boss;
+    std::vector<std::unique_ptr<Generator>>   m_generators;
 
     LivingEntity* m_playerAvatar = nullptr;
     Host* m_currentHost = nullptr;
