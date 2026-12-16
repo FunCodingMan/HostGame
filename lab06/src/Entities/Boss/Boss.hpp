@@ -45,6 +45,11 @@ public:
     bool IsLaserActive() const;
     bool LaserHits(const sf::FloatRect& bounds) const;
 
+    bool IsCoreExposed() const;
+    bool IsPossessed() const { return m_possessed; }
+    sf::FloatRect GetCoreBounds() const;
+    void OnCoreHit();
+
 private:
     enum class Behaviour
     {
@@ -58,7 +63,12 @@ private:
         ShieldHit,
         ShieldBreak,
         Stagger,
-        PhaseTransition
+        PhaseTransition,
+        Overheat,
+        CoreStagger,
+        CoreExpose,
+        CoreClose,
+        CoreHit
     };
 
     enum class Attack
@@ -94,6 +104,9 @@ private:
     void UpdateAnimation(float dt);
     void UpdateSequence(float dt);
     void UpdateAttack(const GameContext& ctx);
+    void FinishAttack();
+    void StartCoreExposure();
+    void UpdateCoreMarker(float dt);
     void StartRocketAttack(const GameContext& ctx);
     void StartFireAttack(const GameContext& ctx);
     void StartLaserAttack(const GameContext& ctx);
@@ -150,4 +163,8 @@ private:
     float m_laserLength = Config::BOSS_LASER_LENGTH;
     sf::RectangleShape m_laserBeam;
     sf::RectangleShape m_laserGlow;
+
+    bool m_possessed = false;
+    float m_corePulse = 0.f;
+    sf::CircleShape m_coreMarker;
 };

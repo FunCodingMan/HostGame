@@ -93,7 +93,8 @@ void StatePlaying::UpdateHUD(float dt)
                 ++generatorsLeft;
             }
         }
-        m_screenHud.SetBossStatus(true, generatorsLeft, boss->IsShieldActive());
+        m_screenHud.SetBossStatus(true, generatorsLeft, boss->IsShieldActive(),
+                                  boss->IsCoreExposed(), boss->IsPossessed());
     }
     else
     {

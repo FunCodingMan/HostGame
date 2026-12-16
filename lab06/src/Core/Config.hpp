@@ -468,6 +468,18 @@ namespace Config
     inline constexpr float BOSS_ROCKET_LIFETIME       = 5.f;
     inline constexpr float BOSS_FIRE_ATTACK_TIME      = 0.8f;
     inline constexpr float BOSS_FIRE_BULLET_DAMAGE    = 1.f;
+
+    inline constexpr float BOSS_CORE_OVERHEAT_TIME    = 1.2f;
+    inline constexpr float BOSS_CORE_STAGGER_TIME     = 0.9f;
+    inline constexpr float BOSS_CORE_WINDOW_TIME      = 3.f;
+    inline constexpr float BOSS_CORE_CLOSE_TIME       = 0.7f;
+    inline constexpr float BOSS_CORE_HIT_TIME         = 0.6f;
+    inline constexpr float BOSS_CORE_HITBOX_SIZE      = 44.f;
+    inline constexpr float BOSS_CORE_LOCAL_X          = 50.f;
+    inline constexpr float BOSS_CORE_LOCAL_Y          = 60.f;
+    inline constexpr float BOSS_CORE_MARKER_RADIUS    = 16.f;
+
+    inline const sf::Color BOSS_CORE_MARKER_COLOR     = sf::Color(255, 150, 60);
     inline constexpr float BOSS_LASER_CHARGE_TIME     = 1.f;
     inline constexpr float BOSS_LASER_FIRE_TIME       = 0.75f;
     inline constexpr float BOSS_LASER_RECOVER_TIME    = 0.9f;

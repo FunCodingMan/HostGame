@@ -285,6 +285,13 @@ Boss::Boss(sf::Vector2f feetPosition)
     m_laserGlow.setOrigin(0.f, Config::BOSS_LASER_GLOW_THICKNESS / 2.f);
     m_laserGlow.setFillColor(Config::BOSS_LASER_GLOW_COLOR);
 
+    m_coreMarker.setRadius(Config::BOSS_CORE_MARKER_RADIUS);
+    m_coreMarker.setOrigin(Config::BOSS_CORE_MARKER_RADIUS,
+                           Config::BOSS_CORE_MARKER_RADIUS);
+    m_coreMarker.setFillColor(sf::Color::Transparent);
+    m_coreMarker.setOutlineColor(Config::BOSS_CORE_MARKER_COLOR);
+    m_coreMarker.setOutlineThickness(2.f);
+
     SetFeetPosition(feetPosition);
     LoadClips();
     SetPhase(Phase::One);
@@ -389,7 +396,7 @@ void Boss::Update(const GameContext& ctx)
     {
         UpdateAttack(ctx);
 
-        if (m_attack == Attack::None)
+        if (m_sequence == Sequence::None && m_attack == Attack::None)
         {
             UpdateBehaviour(ctx);
         }
@@ -398,6 +405,7 @@ void Boss::Update(const GameContext& ctx)
     UpdateAnimation(ctx.dt);
     UpdateAnimationSpawns(ctx);
     UpdateShieldVisual(ctx.dt);
+    UpdateCoreMarker(ctx.dt);
     UpdateSpriteTransform();
 }
 
@@ -434,6 +442,34 @@ void Boss::UpdateSequence(float dt)
             m_sequence = Sequence::None;
             SetPhase(Phase::Two);
             StartIdle();
+            break;
+        case Sequence::Overheat:
+            m_sequence = Sequence::CoreStagger;
+            m_sequenceTimer = Config::BOSS_CORE_STAGGER_TIME;
+            PlayAnimation("stagger", true);
+            break;
+        case Sequence::CoreStagger:
+            m_sequence = Sequence::CoreExpose;
+            m_sequenceTimer = Config::BOSS_CORE_WINDOW_TIME;
+            PlayAnimation("core_expose", true);
+            break;
+        case Sequence::CoreExpose:
+            m_sequence = Sequence::CoreClose;
+            m_sequenceTimer = Config::BOSS_CORE_CLOSE_TIME;
+            PlayAnimation("core_close", true);
+            break;
+        case Sequence::CoreClose:
+            m_sequence = Sequence::None;
+            ResetAttackCooldown();
+            StartIdle();
+            break;
+        case Sequence::CoreHit:
+            m_sequence = Sequence::None;
+            m_possessed = true;
+            m_autonomous = false;
+            SetPlayerControlled(true);
+            SetPhase(Phase::Three);
+            PlayAnimation("idle_phase3", true);
             break;
         case Sequence::None:
         default:
@@ -509,17 +545,13 @@ void Boss::UpdateAttack(const GameContext& ctx)
         case Attack::Rocket:
             if (m_attackTimer <= 0.f)
             {
-                m_attack = Attack::None;
-                ResetAttackCooldown();
-                StartIdle();
+                FinishAttack();
             }
             break;
         case Attack::Fire:
             if (m_attackTimer <= 0.f)
             {
-                m_attack = Attack::None;
-                ResetAttackCooldown();
-                StartIdle();
+                FinishAttack();
             }
             break;
         case Attack::LaserCharge:
@@ -544,15 +576,97 @@ void Boss::UpdateAttack(const GameContext& ctx)
         case Attack::LaserRecover:
             if (m_attackTimer <= 0.f)
             {
-                m_attack = Attack::None;
-                ResetAttackCooldown();
-                StartIdle();
+                FinishAttack();
             }
             break;
         case Attack::None:
         default:
             break;
     }
+}
+
+void Boss::FinishAttack()
+{
+    m_attack = Attack::None;
+    m_attackTimer = 0.f;
+    m_spawnPointsFired.clear();
+    m_lastSpawnFrame = -1;
+
+    if (m_phase == Phase::Two && !m_possessed)
+    {
+        StartCoreExposure();
+    }
+    else
+    {
+        ResetAttackCooldown();
+        StartIdle();
+    }
+}
+
+void Boss::StartCoreExposure()
+{
+    if (m_phase != Phase::Two || m_possessed)
+    {
+        return;
+    }
+
+    CancelAttack();
+    m_sequence = Sequence::Overheat;
+    m_sequenceTimer = Config::BOSS_CORE_OVERHEAT_TIME;
+    PlayAnimation("overheat", true);
+}
+
+void Boss::OnCoreHit()
+{
+    if (!IsCoreExposed())
+    {
+        return;
+    }
+
+    CancelAttack();
+    m_sequence = Sequence::CoreHit;
+    m_sequenceTimer = Config::BOSS_CORE_HIT_TIME;
+    PlayAnimation("core_hit", true);
+}
+
+bool Boss::IsCoreExposed() const
+{
+    return m_sequence == Sequence::CoreExpose;
+}
+
+sf::FloatRect Boss::GetCoreBounds() const
+{
+    SpawnPoint corePoint;
+    corePoint.position = sf::Vector2f(Config::BOSS_CORE_LOCAL_X,
+                                       Config::BOSS_CORE_LOCAL_Y);
+    sf::Vector2f center = SpawnPointToWorld(corePoint);
+
+    return sf::FloatRect(center.x - Config::BOSS_CORE_HITBOX_SIZE / 2.f,
+                         center.y - Config::BOSS_CORE_HITBOX_SIZE / 2.f,
+                         Config::BOSS_CORE_HITBOX_SIZE,
+                         Config::BOSS_CORE_HITBOX_SIZE);
+}
+
+void Boss::UpdateCoreMarker(float dt)
+{
+    if (!IsCoreExposed())
+    {
+        return;
+    }
+
+    m_corePulse += dt;
+
+    sf::FloatRect bounds = GetCoreBounds();
+    float pulse = 1.f + std::sin(m_corePulse * 9.f) * 0.18f;
+
+    m_coreMarker.setPosition(bounds.left + bounds.width / 2.f,
+                             bounds.top + bounds.height / 2.f);
+    m_coreMarker.setScale(pulse, pulse);
+
+    sf::Color color = Config::BOSS_CORE_MARKER_COLOR;
+    color.a = static_cast<sf::Uint8>(170.f +
+        std::sin(m_corePulse * 9.f) * 60.f);
+    m_coreMarker.setOutlineColor(color);
 }
 
 void Boss::StartRocketAttack(const GameContext& ctx)
@@ -1183,6 +1297,11 @@ void Boss::Draw(sf::RenderWindow& window)
     {
         window.draw(m_laserGlow);
         window.draw(m_laserBeam);
+    }
+
+    if (IsCoreExposed())
+    {
+        window.draw(m_coreMarker);
     }
 
     if (Entity::AreHitboxesVisible())

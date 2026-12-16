@@ -121,6 +121,7 @@ void Level::Update(float dt, const LevelInput& input)
     HandleBullets();
     HandleTurretDashDamage();
     HandlePossession();
+    HandleBossCorePossession();
     HandleEjection(ctx);
     HandleArmedReports();
     HandleItems(ctx);
@@ -370,7 +371,14 @@ int Level::CountLivingHosts() const
 
 void Level::UpdateBossGuardSpawns(float dt)
 {
-    if (m_boss == nullptr || !m_boss->IsShieldActive())
+    if (m_boss == nullptr || m_boss->IsPossessed())
+    {
+        return;
+    }
+
+    const bool phaseOne = m_boss->IsShieldActive();
+    const bool phaseTwo = m_boss->GetPhase() == Boss::Phase::Two;
+    if (!phaseOne && !phaseTwo)
     {
         return;
     }
@@ -381,7 +389,8 @@ void Level::UpdateBossGuardSpawns(float dt)
         return;
     }
 
-    if (CountLivingHosts() >= 3)
+    const int maxAlive = phaseOne ? 3 : 2;
+    if (CountLivingHosts() >= maxAlive)
     {
         m_bossGuardSpawnTimer = 1.f;
         return;
@@ -408,7 +417,8 @@ void Level::UpdateBossGuardSpawns(float dt)
 
     m_hosts.push_back(std::move(guard));
     ++m_bossGuardSpawnIndex;
-    m_bossGuardSpawnTimer = RandomUtils::Float(6.f, 8.f);
+    m_bossGuardSpawnTimer = phaseOne ? RandomUtils::Float(6.f, 8.f)
+                                     : RandomUtils::Float(10.f, 13.f);
 }
 
 void Level::HandleBossLaserDamage(float dt)
@@ -625,6 +635,28 @@ void Level::HandlePossession()
         PossessHost(enemy.get());
         break;
     }
+}
+
+void Level::HandleBossCorePossession()
+{
+    if (m_boss == nullptr || !m_boss->IsCoreExposed())
+    {
+        return;
+    }
+
+    if (m_playerAvatar != &m_parasite || m_parasite.IsDead() ||
+        !m_parasite.IsDashing())
+    {
+        return;
+    }
+
+    if (!m_parasite.GetBounds().intersects(m_boss->GetCoreBounds()))
+    {
+        return;
+    }
+
+    m_parasite.ResetMovement();
+    m_boss->OnCoreHit();
 }
 
 bool Level::CanPossessHost() const

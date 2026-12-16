@@ -53,11 +53,14 @@ void ScreenHUD::SetTimerText(float timeInSeconds, float windowWidth)
     m_timerText.setPosition(windowWidth - bounds.width - 20.f, 20.f);
 }
 
-void ScreenHUD::SetBossStatus(bool visible, int generatorsLeft, bool shieldActive)
+void ScreenHUD::SetBossStatus(bool visible, int generatorsLeft, bool shieldActive,
+                              bool coreExposed, bool possessed)
 {
     m_bossVisible = visible;
     m_bossGeneratorsLeft = generatorsLeft;
     m_bossShieldActive = shieldActive;
+    m_bossCoreExposed = coreExposed;
+    m_bossPossessed = possessed;
 }
 
 void ScreenHUD::Draw(sf::RenderWindow& window)
@@ -71,15 +74,23 @@ void ScreenHUD::Draw(sf::RenderWindow& window)
     }
 
     sf::String label(L"БРОНИРОВАННЫЙ КОМАНДИР");
-    if (m_bossShieldActive)
+    if (m_bossPossessed)
+    {
+        label += sf::String(L"  ВСЕЛЁН");
+    }
+    else if (m_bossShieldActive)
     {
         label += sf::String(L"  ЩИТ: ") +
                  sf::String(std::to_wstring(m_bossGeneratorsLeft)) +
                  sf::String(L"/3");
     }
+    else if (m_bossCoreExposed)
+    {
+        label += sf::String(L"  ЯДРО ОТКРЫТО");
+    }
     else
     {
-        label += sf::String(L"  ЩИТ ПРОБИТ");
+        label += sf::String(L"  ФАЗА 2");
     }
 
     m_bossText.setString(label);
@@ -89,14 +100,17 @@ void ScreenHUD::Draw(sf::RenderWindow& window)
                            18.f);
     window.draw(m_bossText);
 
-    const float spacing = 24.f;
-    const float startX = windowWidth / 2.f - spacing;
-    for (int i = 0; i < 3; ++i)
+    if (m_bossShieldActive)
     {
-        bool alive = m_bossShieldActive && i < m_bossGeneratorsLeft;
-        m_bossPips[i].setFillColor(alive ? Config::GENERATOR_CORE_COLOR
-                                         : sf::Color(55, 60, 66));
-        m_bossPips[i].setPosition(startX + i * spacing, 66.f);
-        window.draw(m_bossPips[i]);
+        const float spacing = 24.f;
+        const float startX = windowWidth / 2.f - spacing;
+        for (int i = 0; i < 3; ++i)
+        {
+            bool alive = i < m_bossGeneratorsLeft;
+            m_bossPips[i].setFillColor(alive ? Config::GENERATOR_CORE_COLOR
+                                             : sf::Color(55, 60, 66));
+            m_bossPips[i].setPosition(startX + i * spacing, 66.f);
+            window.draw(m_bossPips[i]);
+        }
     }
 }

@@ -72,6 +72,7 @@ private:
     void PlayDeathSound(const Character& entity);
 
     void HandlePossession();
+    void HandleBossCorePossession();
     bool CanPossessHost() const;
     void PossessHost(Host* host);
     void HandlePossessionWitnesses(Host* possessedHost);
