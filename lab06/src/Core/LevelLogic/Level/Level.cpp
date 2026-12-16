@@ -41,6 +41,11 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_dashHitTurrets.clear();
     m_bullets.Clear();
 
+    sf::Vector2f spawnPosition(PARASITE_INITIAL_X, PARASITE_INITIAL_Y);
+    LevelLoader::LoadParasiteSpawn("../assets/map/spawn_" + name + ".txt", m_map, spawnPosition);
+    m_parasite.SetPosition(spawnPosition);
+    m_parasite.ResetMovement();
+
     LevelLoader::LoadEnemies("../assets/map/enemies_" + name + ".txt", m_hosts, m_map);
     LevelLoader::LoadSyringes("../assets/map/syringes_" + name + ".txt", m_syringes, m_map);
     LevelLoader::LoadArmorPlates("../assets/map/armor_" + name + ".txt", m_armorPlates, m_map);

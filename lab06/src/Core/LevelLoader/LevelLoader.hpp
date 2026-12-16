@@ -29,6 +29,10 @@ public:
                             std::vector<std::unique_ptr<Turret>>& out,
                             const Map& map);
 
+    static bool LoadParasiteSpawn(const std::string& path,
+                                  const Map& map,
+                                  sf::Vector2f& outPosition);
+
 private:
     template <typename ItemType>
     static void LoadItems(const std::string& path,
