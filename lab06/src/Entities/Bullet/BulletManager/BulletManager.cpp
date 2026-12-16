@@ -1,8 +1,12 @@
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Entities/Entity/Entity.hpp"
+#include "Entities/LivingEntity/LivingEntity.hpp"
+
+static constexpr float PI = 3.14159265358979323846f;
 
 BulletManager::BulletManager()
 {
@@ -36,14 +40,100 @@ void BulletManager::Spawn(sf::Vector2f origin, sf::Vector2f direction, float dam
 
         bullet.active = true;
         bullet.fromPlayer = fromPlayer;
+        bullet.kind = BulletKind::Regular;
         bullet.origin = origin;
         bullet.position = origin;
         bullet.velocity = unitDir * Config::BULLET_SPEED;
+        bullet.homingTarget = nullptr;
         bullet.angleDeg = std::atan2(unitDir.y, unitDir.x) * Config::RAD_TO_DEG;
         bullet.damage = damage;
+        bullet.speed = Config::BULLET_SPEED;
+        bullet.turnRateDeg = 0.f;
         bullet.lifeTimer = Config::BULLET_MAX_LIFETIME;
         return;
     }
+}
+
+void BulletManager::SpawnRocket(sf::Vector2f origin,
+                                sf::Vector2f direction,
+                                float damage,
+                                bool fromPlayer,
+                                LivingEntity *target,
+                                float speed,
+                                float turnRateDeg,
+                                float lifetime)
+{
+    float length = std::hypot(direction.x, direction.y);
+    if (length == 0.f || speed <= 0.f || lifetime <= 0.f)
+    {
+        return;
+    }
+
+    sf::Vector2f unitDir = direction / length;
+
+    for (Bullet &bullet : m_pool)
+    {
+        if (bullet.active)
+        {
+            continue;
+        }
+
+        bullet.active = true;
+        bullet.fromPlayer = fromPlayer;
+        bullet.kind = BulletKind::Rocket;
+        bullet.origin = origin;
+        bullet.position = origin;
+        bullet.velocity = unitDir * speed;
+        bullet.homingTarget = target;
+        bullet.angleDeg = std::atan2(unitDir.y, unitDir.x) * Config::RAD_TO_DEG;
+        bullet.damage = damage;
+        bullet.speed = speed;
+        bullet.turnRateDeg = turnRateDeg;
+        bullet.lifeTimer = lifetime;
+        return;
+    }
+}
+
+void BulletManager::UpdateHoming(Bullet &bullet, float dt)
+{
+    if (bullet.homingTarget == nullptr)
+    {
+        return;
+    }
+
+    if (bullet.homingTarget->IsDead())
+    {
+        bullet.homingTarget = nullptr;
+        return;
+    }
+
+    sf::FloatRect bounds = bullet.homingTarget->GetBounds();
+    sf::Vector2f targetCenter(bounds.left + bounds.width / 2.f,
+                              bounds.top + bounds.height / 2.f);
+    sf::Vector2f toTarget = targetCenter - bullet.position;
+
+    if (std::hypot(toTarget.x, toTarget.y) < 0.001f)
+    {
+        return;
+    }
+
+    float desiredAngle = std::atan2(toTarget.y, toTarget.x);
+    float currentAngle = bullet.angleDeg / Config::RAD_TO_DEG;
+    float delta = desiredAngle - currentAngle;
+
+    while (delta > PI)
+    {
+        delta -= 2.f * PI;
+    }
+    while (delta < -PI)
+    {
+        delta += 2.f * PI;
+    }
+
+    float maxStep = std::max(0.f, bullet.turnRateDeg / Config::RAD_TO_DEG * dt);
+    currentAngle += std::clamp(delta, -maxStep, maxStep);
+    bullet.angleDeg = currentAngle * Config::RAD_TO_DEG;
+    bullet.velocity = sf::Vector2f(std::cos(currentAngle), std::sin(currentAngle)) * bullet.speed;
 }
 
 bool BulletManager::IsOutOfMap(sf::Vector2f pos, const Map &map) const
@@ -62,6 +152,11 @@ std::vector<sf::Vector2i> BulletManager::Update(float dt, Map &map)
         if (!bullet.active)
         {
             continue;
+        }
+
+        if (bullet.kind == BulletKind::Rocket)
+        {
+            UpdateHoming(bullet, dt);
         }
 
         bullet.position += bullet.velocity * dt;
@@ -104,14 +199,26 @@ void BulletManager::Draw(sf::RenderWindow &window)
             continue;
         }
 
+        bool isRocket = bullet.kind == BulletKind::Rocket;
+        float length = isRocket ? Config::TURRET_ROCKET_LENGTH : Config::BULLET_LENGTH;
+        float thickness = isRocket ? Config::TURRET_ROCKET_THICKNESS
+                                   : Config::BULLET_THICKNESS;
+        float hitboxSize = isRocket ? Config::TURRET_ROCKET_HITBOX_SIZE
+                                    : Config::BULLET_HITBOX_SIZE;
+
+        m_shape.setSize(sf::Vector2f(length, thickness));
+        m_shape.setOrigin(length / 2.f, thickness / 2.f);
         m_shape.setPosition(bullet.position);
         m_shape.setRotation(bullet.angleDeg);
-        m_shape.setFillColor(bullet.fromPlayer ? Config::BULLET_PLAYER_COLOR
-                                               : Config::BULLET_ENEMY_COLOR);
+        m_shape.setFillColor(isRocket ? Config::TURRET_ROCKET_COLOR
+                                      : (bullet.fromPlayer ? Config::BULLET_PLAYER_COLOR
+                                                           : Config::BULLET_ENEMY_COLOR));
         window.draw(m_shape);
 
         if (showHitboxes)
         {
+            m_debugBox.setSize(sf::Vector2f(hitboxSize, hitboxSize));
+            m_debugBox.setOrigin(hitboxSize / 2.f, hitboxSize / 2.f);
             m_debugBox.setPosition(bullet.position);
             window.draw(m_debugBox);
         }
@@ -126,6 +233,17 @@ void BulletManager::Clear()
     }
 }
 
+void BulletManager::ForgetTarget(const LivingEntity *target)
+{
+    for (Bullet &bullet : m_pool)
+    {
+        if (bullet.active && bullet.homingTarget == target)
+        {
+            bullet.homingTarget = nullptr;
+        }
+    }
+}
+
 std::array<Bullet, Config::BULLET_POOL_SIZE> &BulletManager::GetBullets()
 {
     return m_pool;
@@ -133,7 +251,8 @@ std::array<Bullet, Config::BULLET_POOL_SIZE> &BulletManager::GetBullets()
 
 sf::FloatRect BulletManager::GetBulletBounds(const Bullet &bullet)
 {
-    float half = Config::BULLET_HITBOX_SIZE / 2.f;
-    return sf::FloatRect(bullet.position.x - half, bullet.position.y - half,
-                         Config::BULLET_HITBOX_SIZE, Config::BULLET_HITBOX_SIZE);
+    float size = bullet.kind == BulletKind::Rocket ? Config::TURRET_ROCKET_HITBOX_SIZE
+                                                   : Config::BULLET_HITBOX_SIZE;
+    float half = size / 2.f;
+    return sf::FloatRect(bullet.position.x - half, bullet.position.y - half, size, size);
 }

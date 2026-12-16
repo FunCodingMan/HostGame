@@ -8,6 +8,7 @@ class Map;
 class Host;
 class Syringe;
 class ArmorPlate;
+class Turret;
 
 class LevelLoader
 {
@@ -23,6 +24,10 @@ public:
     static void LoadArmorPlates(const std::string& path,
                                 std::vector<std::unique_ptr<ArmorPlate>>& out,
                                 const Map& map);
+
+    static void LoadTurrets(const std::string& path,
+                            std::vector<std::unique_ptr<Turret>>& out,
+                            const Map& map);
 
 private:
     template <typename ItemType>

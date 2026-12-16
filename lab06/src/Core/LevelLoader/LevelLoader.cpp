@@ -7,6 +7,7 @@
 #include "Entities/Security/Security.hpp"
 #include "Entities/Items/Syringe/Syringe.hpp"
 #include "Entities/Items/ArmorPlate/ArmorPlate.hpp"
+#include "Entities/Turret/Turret.hpp"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -152,4 +153,51 @@ void LevelLoader::LoadArmorPlates(const std::string& path,
                                   const Map& map)
 {
     LoadItems(path, out, map, Config::ARMOR_PLATE_HITBOX_SIZE, "armor plate");
+}
+
+void LevelLoader::LoadTurrets(const std::string& path,
+                              std::vector<std::unique_ptr<Turret>>& out,
+                              const Map& map)
+{
+    std::ifstream file(path);
+    if (!file.is_open())
+    {
+        std::cerr << "[LevelLoader] Cannot open turrets file '" << path << "'\n";
+        return;
+    }
+
+    std::string line;
+    int lineNum = 0;
+    while (std::getline(file, line))
+    {
+        ++lineNum;
+        if (line.empty() || line[0] == '#')
+        {
+            continue;
+        }
+
+        std::istringstream ss(line);
+        float x = 0.f;
+        float y = 0.f;
+        if (!(ss >> x >> y))
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " invalid format (expected 'x y [health]')\n";
+            continue;
+        }
+
+        float health = Config::TURRET_MAX_HEALTH;
+        ss >> health;
+
+        std::unique_ptr<Turret> turret = std::make_unique<Turret>(sf::Vector2f(x, y), health);
+        if (IsBoundsBlocked(map, turret->GetBounds()))
+        {
+            std::cerr << "[LevelLoader] " << path << ":" << lineNum
+                      << " cannot spawn turret at (" << x << "," << y
+                      << "): hitbox overlaps a solid tile\n";
+            continue;
+        }
+
+        out.push_back(std::move(turret));
+    }
 }

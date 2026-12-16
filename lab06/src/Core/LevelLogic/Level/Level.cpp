@@ -37,11 +37,14 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_hosts.clear();
     m_syringes.clear();
     m_armorPlates.clear();
+    m_turrets.clear();
+    m_dashHitTurrets.clear();
     m_bullets.Clear();
 
     LevelLoader::LoadEnemies("../assets/map/enemies_" + name + ".txt", m_hosts, m_map);
     LevelLoader::LoadSyringes("../assets/map/syringes_" + name + ".txt", m_syringes, m_map);
     LevelLoader::LoadArmorPlates("../assets/map/armor_" + name + ".txt", m_armorPlates, m_map);
+    LevelLoader::LoadTurrets("../assets/map/turrets_" + name + ".txt", m_turrets, m_map);
 
     m_parasite.SetPlayerControlled(true);
     m_playerAvatar = &m_parasite;
@@ -98,6 +101,7 @@ void Level::Update(float dt, const LevelInput& input)
     HandleNoises(noises);
 
     HandleBullets();
+    HandleTurretDashDamage();
     HandlePossession();
     HandleEjection(ctx);
     HandleArmedReports();
@@ -142,6 +146,11 @@ void Level::UpdateEntities(const GameContext& ctx)
     for (auto& armorPlate : m_armorPlates)
     {
         armorPlate->Update(ctx);
+    }
+
+    for (auto& turret : m_turrets)
+    {
+        turret->Update(ctx);
     }
 }
 
@@ -262,30 +271,127 @@ void Level::HandleBullets()
 
 void Level::HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds)
 {
-    if (m_playerAvatar == nullptr || m_playerAvatar->IsDead() ||
-        !bounds.intersects(m_playerAvatar->GetBounds()))
+    if (m_playerAvatar != nullptr && !m_playerAvatar->IsDead() &&
+        bounds.intersects(m_playerAvatar->GetBounds()))
     {
-        return;
-    }
+        if (m_armorCharges > 0)
+        {
+            --m_armorCharges;
+            bullet.active = false;
+            return;
+        }
 
-    if (m_armorCharges > 0)
-    {
-        --m_armorCharges;
+        m_playerAvatar->TakeDamage(bullet.damage);
         bullet.active = false;
+
+        if (!m_playerAvatar->IsDead())
+        {
+            PlayDamageSound(*m_playerAvatar);
+        }
+
         return;
     }
 
-    m_playerAvatar->TakeDamage(bullet.damage);
-    bullet.active = false;
-
-    if (!m_playerAvatar->IsDead())
+    if (bullet.kind != BulletKind::Rocket)
     {
-        PlayDamageSound(*m_playerAvatar);
+        return;
+    }
+
+    for (auto& enemy : m_hosts)
+    {
+        if (enemy->IsDead() || enemy.get() == m_currentHost)
+        {
+            continue;
+        }
+
+        if (!bounds.intersects(enemy->GetBounds()))
+        {
+            continue;
+        }
+
+        enemy->TakeDamage(bullet.damage);
+        bullet.active = false;
+
+        if (enemy->IsDead())
+        {
+            PlayDeathSound(*enemy);
+        }
+        else
+        {
+            enemy->OnDamagedFrom(bullet.origin);
+            PlayDamageSound(*enemy);
+        }
+
+        return;
+    }
+}
+
+void Level::HandleTurretDashDamage()
+{
+    if (m_playerAvatar != &m_parasite || !m_parasite.IsDashing())
+    {
+        m_dashHitTurrets.clear();
+        return;
+    }
+
+    for (auto& turret : m_turrets)
+    {
+        if (turret->IsDead() || !m_parasite.GetBounds().intersects(turret->GetBounds()))
+        {
+            continue;
+        }
+
+        if (std::find(m_dashHitTurrets.begin(), m_dashHitTurrets.end(), turret.get()) != m_dashHitTurrets.end())
+        {
+            continue;
+        }
+
+        turret->TakeDamage(Config::TURRET_DASH_DAMAGE);
+        m_dashHitTurrets.push_back(turret.get());
+
+        if (turret->IsDead())
+        {
+            const char* sound = turret->GetDeathSound();
+            if (sound != nullptr && m_audio->HasSound(sound))
+            {
+                m_audio->PlaySound(sound);
+            }
+        }
+        else
+        {
+            PlayDamageSound(*turret);
+        }
     }
 }
 
 void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
 {
+    for (auto& turret : m_turrets)
+    {
+        if (turret->IsDead() || !bounds.intersects(turret->GetBounds()))
+        {
+            continue;
+        }
+
+        turret->TakeDamage(bullet.damage);
+        bullet.active = false;
+
+        if (turret->IsDead())
+        {
+            const char* sound = turret->GetDeathSound();
+            if (sound != nullptr && m_audio->HasSound(sound))
+            {
+                m_audio->PlaySound(sound);
+            }
+        }
+        else
+        {
+            PlayDamageSound(*turret);
+        }
+
+        return;
+    }
+
     for (auto& enemy : m_hosts)
     {
         if (enemy->IsDead() || enemy.get() == m_currentHost)
@@ -393,6 +499,16 @@ void Level::HandlePossessionWitnesses(Host* possessedHost)
             armedHost->MarkHostileHost(possessedHost);
         }
     }
+
+    for (auto& turret : m_turrets)
+    {
+        if (turret->IsDead() || !turret->CanSeePoint(m_map, possessionPos))
+        {
+            continue;
+        }
+
+        turret->OnPossessionWitness(possessedHost);
+    }
 }
 
 bool Level::IsArmedWitness(const ArmedHost& armedHost, const sf::Vector2f& position) const
@@ -481,6 +597,24 @@ void Level::ReportToNearbyAllies(const Host* reporterOwner,
         else
         {
             ally->ReceiveParasiteReport(targetPosition);
+        }
+    }
+
+    for (auto& turret : m_turrets)
+    {
+        if (turret->IsDead() ||
+            !IsWithinRadius(turret->GetPosition(), reporterPos, reportRadius))
+        {
+            continue;
+        }
+
+        if (targetHost != nullptr)
+        {
+            turret->ReceiveReport(targetHost, targetPosition);
+        }
+        else
+        {
+            turret->ReceiveParasiteReport(targetPosition);
         }
     }
 }
@@ -604,6 +738,14 @@ void Level::CleanDeadEnemies()
     {
         if (CanRemoveHost(**it))
         {
+            Host* host = it->get();
+
+            for (auto& turret : m_turrets)
+            {
+                turret->ForgetHost(host);
+            }
+
+            m_bullets.ForgetTarget(host);
             it = m_hosts.erase(it);
         }
         else
@@ -697,6 +839,12 @@ void Level::Draw(sf::RenderWindow& window)
     m_map.Draw(window);
 
     DrawHosts(window, true);
+
+    for (auto& turret : m_turrets)
+    {
+        turret->Draw(window);
+    }
+
     DrawHosts(window, false);
 
     for (auto& syringe : m_syringes)

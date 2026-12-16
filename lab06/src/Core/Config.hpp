@@ -400,6 +400,34 @@ namespace Config
     inline const sf::Color BULLET_ENEMY_COLOR  = sf::Color(255, 110, 60);
     inline const sf::Color BULLET_DEBUG_COLOR  = sf::Color::Yellow;
 
+    inline constexpr float TURRET_HITBOX_SIZE          = 32.f;
+    inline constexpr float TURRET_MAX_HEALTH           = 6.f;
+    inline constexpr float TURRET_DASH_DAMAGE          = 2.f;
+    inline constexpr float TURRET_VIEW_RANGE           = 560.f;
+    inline constexpr float TURRET_REACTION_TIME        = 0.45f;
+    inline constexpr float TURRET_FIRE_INTERVAL        = 1.6f;
+    inline constexpr float TURRET_MEMORY_TIME          = 3.f;
+    inline constexpr float TURRET_DAMAGE_FLASH_TIME    = 0.12f;
+    inline constexpr float TURRET_HEALTH_BAR_WIDTH     = 32.f;
+    inline constexpr float TURRET_HEALTH_BAR_HEIGHT    = 4.f;
+    inline constexpr float TURRET_HEALTH_BAR_OFFSET    = 22.f;
+    inline constexpr float TURRET_GUNSHOT_HEARING_RADIUS = 700.f;
+
+    inline constexpr float TURRET_SPRITE_SCALE         = 1.f;
+    inline constexpr float TURRET_MUZZLE_DISTANCE      = 28.f;
+
+    inline constexpr float TURRET_ROCKET_SPEED         = 360.f;
+    inline constexpr float TURRET_ROCKET_TURN_RATE_DEG = 140.f;
+    inline constexpr float TURRET_ROCKET_DAMAGE        = 2.f;
+    inline constexpr float TURRET_ROCKET_LIFETIME      = 4.f;
+    inline constexpr float TURRET_ROCKET_LENGTH        = 20.f;
+    inline constexpr float TURRET_ROCKET_THICKNESS     = 6.f;
+    inline constexpr float TURRET_ROCKET_HITBOX_SIZE   = 8.f;
+
+    inline const sf::Color TURRET_FLASH_COLOR  = sf::Color(230, 60, 60);
+    inline const sf::Color TURRET_WRECK_COLOR  = sf::Color(70, 70, 76);
+    inline const sf::Color TURRET_ROCKET_COLOR = sf::Color(255, 80, 35);
+
     inline constexpr float LOS_STEP_SIZE       = 8.f;
 
     enum class TutorialStep

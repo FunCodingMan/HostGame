@@ -11,6 +11,7 @@
 #include "Entities/Host/Host.hpp"
 #include "Entities/Items/Syringe/Syringe.hpp"
 #include "Entities/Items/ArmorPlate/ArmorPlate.hpp"
+#include "Entities/Turret/Turret.hpp"
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
@@ -57,6 +58,7 @@ private:
     void HandleBullets();
     void HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds);
     void HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds);
+    void HandleTurretDashDamage();
     void PlayDamageSound(const LivingEntity& entity);
     void PlayDeathSound(const Character& entity);
 
@@ -90,6 +92,8 @@ private:
     std::vector<std::unique_ptr<Host>>        m_hosts;
     std::vector<std::unique_ptr<Syringe>>     m_syringes;
     std::vector<std::unique_ptr<ArmorPlate>>  m_armorPlates;
+    std::vector<std::unique_ptr<Turret>>      m_turrets;
+    std::vector<Turret*>                      m_dashHitTurrets;
 
     LivingEntity* m_playerAvatar = nullptr;
     Host* m_currentHost = nullptr;
