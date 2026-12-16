@@ -82,6 +82,24 @@ void StatePlaying::Update(float dt)
 
 void StatePlaying::UpdateHUD(float dt)
 {
+    Boss* boss = m_level.GetBoss();
+    if (boss != nullptr)
+    {
+        int generatorsLeft = 0;
+        for (const auto& generator : m_level.GetGenerators())
+        {
+            if (!generator->IsDestroyed())
+            {
+                ++generatorsLeft;
+            }
+        }
+        m_screenHud.SetBossStatus(true, generatorsLeft, boss->IsShieldActive());
+    }
+    else
+    {
+        m_screenHud.SetBossStatus(false, 0, false);
+    }
+
     LivingEntity* avatar = m_level.GetAvatar();
     m_floatingHud.SetPosition(avatar->GetPosition());
     m_floatingHud.UpdateArmor(m_level.GetArmorCharges());

@@ -4,7 +4,11 @@
 #include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Sound/SoundManager/SoundManager.hpp"
 #include "Entities/ArmedHost/ArmedHost.hpp"
+#include "Entities/Security/Security.hpp"
+#include "Entities/Military/Military.hpp"
+#include "Core/Utils/RandomUtils/RandomUtils.hpp"
 #include <algorithm>
+#include <iterator>
 
 using namespace Config;
 
@@ -60,6 +64,9 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_currentHost = nullptr;
     m_timeInCurrentHost = 0.f;
     m_armorCharges = 0;
+    m_bossLaserDamageTimer = 0.f;
+    m_bossGuardSpawnTimer = 4.5f;
+    m_bossGuardSpawnIndex = 0;
 }
 
 void Level::UpdateCamera(float dt, const LevelInput& input)
@@ -105,6 +112,8 @@ void Level::Update(float dt, const LevelInput& input)
     GameContext ctx = BuildContext(dt, input, noises);
 
     UpdateEntities(ctx);
+    UpdateBossGuardSpawns(dt);
+    HandleBossLaserDamage(dt);
     UpdateBulletManager(ctx);
     HandleGunshotWitnesses(noises);
     HandleNoises(noises);
@@ -342,6 +351,91 @@ void Level::HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds)
         }
 
         return;
+    }
+}
+
+int Level::CountLivingHosts() const
+{
+    int count = 0;
+    for (const auto& host : m_hosts)
+    {
+        if (!host->IsDead())
+        {
+            ++count;
+        }
+    }
+
+    return count;
+}
+
+void Level::UpdateBossGuardSpawns(float dt)
+{
+    if (m_boss == nullptr || !m_boss->IsShieldActive())
+    {
+        return;
+    }
+
+    m_bossGuardSpawnTimer -= dt;
+    if (m_bossGuardSpawnTimer > 0.f)
+    {
+        return;
+    }
+
+    if (CountLivingHosts() >= 3)
+    {
+        m_bossGuardSpawnTimer = 1.f;
+        return;
+    }
+
+    static const sf::Vector2f spawnPoints[] = {
+        sf::Vector2f(448.f, 734.f),
+        sf::Vector2f(1024.f, 734.f),
+        sf::Vector2f(1568.f, 734.f)
+    };
+
+    const int spawnCount = static_cast<int>(std::size(spawnPoints));
+    sf::Vector2f spawnPoint = spawnPoints[m_bossGuardSpawnIndex % spawnCount];
+
+    std::unique_ptr<Host> guard;
+    if (m_bossGuardSpawnIndex % 2 == 0)
+    {
+        guard = std::make_unique<Security>(spawnPoint);
+    }
+    else
+    {
+        guard = std::make_unique<Military>(spawnPoint);
+    }
+
+    m_hosts.push_back(std::move(guard));
+    ++m_bossGuardSpawnIndex;
+    m_bossGuardSpawnTimer = RandomUtils::Float(6.f, 8.f);
+}
+
+void Level::HandleBossLaserDamage(float dt)
+{
+    if (m_bossLaserDamageTimer > 0.f)
+    {
+        m_bossLaserDamageTimer -= dt;
+    }
+
+    if (m_boss == nullptr || m_playerAvatar == nullptr ||
+        m_playerAvatar->IsDead() || !m_boss->IsLaserActive())
+    {
+        return;
+    }
+
+    if (!m_boss->LaserHits(m_playerAvatar->GetBounds()) ||
+        m_bossLaserDamageTimer > 0.f)
+    {
+        return;
+    }
+
+    m_playerAvatar->TakeDamage(Config::BOSS_LASER_DAMAGE);
+    m_bossLaserDamageTimer = Config::BOSS_LASER_DAMAGE_INTERVAL;
+
+    if (!m_playerAvatar->IsDead())
+    {
+        PlayDamageSound(*m_playerAvatar);
     }
 }
 

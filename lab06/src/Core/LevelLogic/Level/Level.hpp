@@ -40,6 +40,7 @@ public:
     Host* GetCurrentHost() const { return m_currentHost; }
     Boss* GetBoss() const { return m_boss.get(); }
     const std::vector<std::unique_ptr<Generator>>& GetGenerators() const { return m_generators; }
+    const std::vector<std::unique_ptr<Host>>& GetHosts() const { return m_hosts; }
     const Parasite& GetParasite() const { return m_parasite; }
     LevelResult GetResult() const { return m_result; }
     const LevelStats& GetStats() const { return m_stats; }
@@ -64,6 +65,9 @@ private:
     void HandleEnemyBullet(Bullet& bullet, const sf::FloatRect& bounds);
     void HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds);
     void HandleTurretDashDamage();
+    void HandleBossLaserDamage(float dt);
+    void UpdateBossGuardSpawns(float dt);
+    int CountLivingHosts() const;
     void PlayDamageSound(const LivingEntity& entity);
     void PlayDeathSound(const Character& entity);
 
@@ -106,6 +110,9 @@ private:
     Host* m_currentHost = nullptr;
     float m_timeInCurrentHost = 0.f;
     int m_armorCharges = 0;
+    float m_bossLaserDamageTimer = 0.f;
+    float m_bossGuardSpawnTimer = 4.5f;
+    int m_bossGuardSpawnIndex = 0;
 
     LevelStats m_stats;
     LevelResult m_result = LevelResult::None;

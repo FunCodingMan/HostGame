@@ -428,6 +428,13 @@ namespace Config
     inline const sf::Color TURRET_WRECK_COLOR  = sf::Color(70, 70, 76);
     inline const sf::Color TURRET_ROCKET_COLOR = sf::Color(255, 80, 35);
 
+    inline constexpr int   ROCKET_SPRITE_FRAME_WIDTH  = 8;
+    inline constexpr int   ROCKET_SPRITE_FRAME_HEIGHT = 16;
+    inline constexpr int   ROCKET_SPRITE_FRAMES       = 4;
+    inline constexpr float ROCKET_SPRITE_FRAME_TIME   = 0.08f;
+    inline constexpr float ROCKET_SPRITE_SCALE        = 2.f;
+    inline constexpr float ROCKET_SPRITE_ROTATION_OFFSET = 90.f;
+
     inline constexpr float BOSS_SPRITE_SCALE        = 2.f;
     inline constexpr int   BOSS_FRAME_WIDTH         = 128;
     inline constexpr int   BOSS_FRAME_HEIGHT        = 96;
@@ -451,6 +458,27 @@ namespace Config
     inline constexpr float BOSS_SHIELD_OFF_TIME      = 0.6f;
     inline constexpr float BOSS_STAGGER_TIME         = 1.4f;
     inline constexpr float BOSS_PHASE_TRANSITION_TIME = 1.3f;
+
+    inline constexpr float BOSS_ATTACK_COOLDOWN_MIN   = 3.2f;
+    inline constexpr float BOSS_ATTACK_COOLDOWN_MAX   = 5.2f;
+    inline constexpr float BOSS_ROCKET_ATTACK_TIME    = 1.15f;
+    inline constexpr float BOSS_ROCKET_DAMAGE         = 1.f;
+    inline constexpr float BOSS_ROCKET_SPEED          = 320.f;
+    inline constexpr float BOSS_ROCKET_TURN_RATE_DEG  = 90.f;
+    inline constexpr float BOSS_ROCKET_LIFETIME       = 5.f;
+    inline constexpr float BOSS_FIRE_ATTACK_TIME      = 0.8f;
+    inline constexpr float BOSS_FIRE_BULLET_DAMAGE    = 1.f;
+    inline constexpr float BOSS_LASER_CHARGE_TIME     = 1.f;
+    inline constexpr float BOSS_LASER_FIRE_TIME       = 0.75f;
+    inline constexpr float BOSS_LASER_RECOVER_TIME    = 0.9f;
+    inline constexpr float BOSS_LASER_DAMAGE          = 1.f;
+    inline constexpr float BOSS_LASER_DAMAGE_INTERVAL = 0.25f;
+    inline constexpr float BOSS_LASER_LENGTH          = 1800.f;
+    inline constexpr float BOSS_LASER_THICKNESS       = 6.f;
+    inline constexpr float BOSS_LASER_GLOW_THICKNESS  = 18.f;
+
+    inline const sf::Color BOSS_LASER_COLOR           = sf::Color(255, 90, 50);
+    inline const sf::Color BOSS_LASER_GLOW_COLOR      = sf::Color(255, 60, 40, 70);
 
     inline constexpr float GENERATOR_SIZE            = 56.f;
     inline constexpr float GENERATOR_MAX_HEALTH      = 3.f;

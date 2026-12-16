@@ -29,6 +29,8 @@ struct Bullet
     float speed = Config::BULLET_SPEED;
     float turnRateDeg = 0.f;
     float lifeTimer = 0.f;
+    float animTimer = 0.f;
+    int animFrame = 0;
 };
 
 class BulletManager
@@ -60,4 +62,7 @@ class BulletManager
     std::array<Bullet, Config::BULLET_POOL_SIZE> m_pool;
     sf::RectangleShape m_shape;
     sf::RectangleShape m_debugBox;
+    sf::Texture m_rocketTexture;
+    sf::Sprite m_rocketSprite;
+    bool m_hasRocketTexture = false;
 };

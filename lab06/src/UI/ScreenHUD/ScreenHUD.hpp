@@ -9,10 +9,16 @@ public:
     
     void SetHintText(const sf::String& text);
     void SetTimerText(float timeInSeconds, float windowWidth);
+    void SetBossStatus(bool visible, int generatorsLeft, bool shieldActive);
     
     void Draw(sf::RenderWindow& window);
 
 private:
     sf::Text m_hintText;
     sf::Text m_timerText;
+    sf::Text m_bossText;
+    sf::CircleShape m_bossPips[3];
+    bool m_bossVisible = false;
+    int m_bossGeneratorsLeft = 0;
+    bool m_bossShieldActive = false;
 };

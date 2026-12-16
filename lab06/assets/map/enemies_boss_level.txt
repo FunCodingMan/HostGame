@@ -1,4 +1,3 @@
 # Формат: TYPE X Y [DECAY_TIME]
 Security 448 734 20
 Military 1024 734 20
-Security 1568 734 20

@@ -3,6 +3,7 @@
 #include <SFML/Graphics.hpp>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "Core/Config.hpp"
 #include "Entities/LivingEntity/LivingEntity.hpp"
@@ -41,6 +42,9 @@ public:
     void OnGeneratorsDestroyed();
     sf::FloatRect GetShieldBounds() const { return m_shield.getGlobalBounds(); }
 
+    bool IsLaserActive() const;
+    bool LaserHits(const sf::FloatRect& bounds) const;
+
 private:
     enum class Behaviour
     {
@@ -57,6 +61,22 @@ private:
         PhaseTransition
     };
 
+    enum class Attack
+    {
+        None,
+        Rocket,
+        Fire,
+        LaserCharge,
+        LaserFire,
+        LaserRecover
+    };
+
+    struct SpawnPoint
+    {
+        int frame = -1;
+        sf::Vector2f position{0.f, 0.f};
+    };
+
     struct Clip
     {
         sf::Texture texture;
@@ -64,6 +84,7 @@ private:
         float fps = 10.f;
         bool loop = true;
         float pixelsPerCycle = 0.f;
+        std::vector<SpawnPoint> spawnPoints;
     };
 
     void LoadClips();
@@ -72,9 +93,24 @@ private:
     void StartWalking(const GameContext& ctx);
     void UpdateAnimation(float dt);
     void UpdateSequence(float dt);
+    void UpdateAttack(const GameContext& ctx);
+    void StartRocketAttack(const GameContext& ctx);
+    void StartFireAttack(const GameContext& ctx);
+    void StartLaserAttack(const GameContext& ctx);
+    void FireRocketFromSpawnPoint(const SpawnPoint& point, const GameContext& ctx);
+    void FireBulletFromSpawnPoint(const SpawnPoint& point, const GameContext& ctx);
+    void UpdateAnimationSpawns(const GameContext& ctx);
+    void UpdateLaserAim(const GameContext& ctx);
+    void CancelAttack();
+    void ResetAttackCooldown();
     void ApplyFrame();
     void UpdateSpriteTransform();
     void UpdateShieldVisual(float dt);
+    void UpdateLaserBeam();
+    float ComputeLaserLength(const GameContext& ctx) const;
+    sf::Vector2f GetTargetCenter(const GameContext& ctx) const;
+    sf::Vector2f GetAttackOrigin() const;
+    sf::Vector2f SpawnPointToWorld(const SpawnPoint& point) const;
     bool IsBlockedAhead(const GameContext& ctx, int direction) const;
     float GetWalkSpeed() const;
     const char* GetIdleClipName() const;
@@ -100,5 +136,18 @@ private:
     float m_sequenceTimer = 0.f;
     bool m_shieldActive = true;
     float m_shieldPulse = 0.f;
+    float m_shieldFlashTimer = 0.f;
     sf::CircleShape m_shield;
+
+    Attack m_attack = Attack::None;
+    float m_attackTimer = 0.f;
+    float m_attackCooldown = 3.f;
+    std::vector<bool> m_spawnPointsFired;
+    int m_lastSpawnFrame = -1;
+    int m_nextAttackIndex = 0;
+    sf::Vector2f m_laserOrigin{0.f, 0.f};
+    float m_laserAngleRad = 0.f;
+    float m_laserLength = Config::BOSS_LASER_LENGTH;
+    sf::RectangleShape m_laserBeam;
+    sf::RectangleShape m_laserGlow;
 };

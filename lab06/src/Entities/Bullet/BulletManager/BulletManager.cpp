@@ -18,6 +18,19 @@ BulletManager::BulletManager()
     m_debugBox.setFillColor(sf::Color::Transparent);
     m_debugBox.setOutlineColor(Config::BULLET_DEBUG_COLOR);
     m_debugBox.setOutlineThickness(1.f);
+
+    m_hasRocketTexture =
+        m_rocketTexture.loadFromFile("../assets/animations/rocket/rocket_flight.png");
+
+    if (m_hasRocketTexture)
+    {
+        m_rocketTexture.setSmooth(false);
+        m_rocketSprite.setTexture(m_rocketTexture);
+        m_rocketSprite.setOrigin(Config::ROCKET_SPRITE_FRAME_WIDTH / 2.f,
+                                 Config::ROCKET_SPRITE_FRAME_HEIGHT / 2.f);
+        m_rocketSprite.setScale(Config::ROCKET_SPRITE_SCALE,
+                                Config::ROCKET_SPRITE_SCALE);
+    }
 }
 
 void BulletManager::Spawn(sf::Vector2f origin, sf::Vector2f direction, float damage,
@@ -50,6 +63,8 @@ void BulletManager::Spawn(sf::Vector2f origin, sf::Vector2f direction, float dam
         bullet.speed = Config::BULLET_SPEED;
         bullet.turnRateDeg = 0.f;
         bullet.lifeTimer = Config::BULLET_MAX_LIFETIME;
+        bullet.animTimer = 0.f;
+        bullet.animFrame = 0;
         return;
     }
 }
@@ -90,6 +105,8 @@ void BulletManager::SpawnRocket(sf::Vector2f origin,
         bullet.speed = speed;
         bullet.turnRateDeg = turnRateDeg;
         bullet.lifeTimer = lifetime;
+        bullet.animTimer = 0.f;
+        bullet.animFrame = 0;
         return;
     }
 }
@@ -157,6 +174,14 @@ std::vector<sf::Vector2i> BulletManager::Update(float dt, Map &map)
         if (bullet.kind == BulletKind::Rocket)
         {
             UpdateHoming(bullet, dt);
+
+            bullet.animTimer += dt;
+            while (bullet.animTimer >= Config::ROCKET_SPRITE_FRAME_TIME)
+            {
+                bullet.animTimer -= Config::ROCKET_SPRITE_FRAME_TIME;
+                bullet.animFrame =
+                    (bullet.animFrame + 1) % Config::ROCKET_SPRITE_FRAMES;
+            }
         }
 
         bullet.position += bullet.velocity * dt;
@@ -210,10 +235,26 @@ void BulletManager::Draw(sf::RenderWindow &window)
         m_shape.setOrigin(length / 2.f, thickness / 2.f);
         m_shape.setPosition(bullet.position);
         m_shape.setRotation(bullet.angleDeg);
-        m_shape.setFillColor(isRocket ? Config::TURRET_ROCKET_COLOR
-                                      : (bullet.fromPlayer ? Config::BULLET_PLAYER_COLOR
-                                                           : Config::BULLET_ENEMY_COLOR));
-        window.draw(m_shape);
+        if (isRocket && m_hasRocketTexture)
+        {
+            m_rocketSprite.setTextureRect(
+                sf::IntRect(bullet.animFrame * Config::ROCKET_SPRITE_FRAME_WIDTH,
+                            0,
+                            Config::ROCKET_SPRITE_FRAME_WIDTH,
+                            Config::ROCKET_SPRITE_FRAME_HEIGHT));
+            m_rocketSprite.setPosition(bullet.position);
+            m_rocketSprite.setRotation(bullet.angleDeg +
+                                       Config::ROCKET_SPRITE_ROTATION_OFFSET);
+            window.draw(m_rocketSprite);
+        }
+        else
+        {
+            m_shape.setFillColor(isRocket
+                ? Config::TURRET_ROCKET_COLOR
+                : (bullet.fromPlayer ? Config::BULLET_PLAYER_COLOR
+                                     : Config::BULLET_ENEMY_COLOR));
+            window.draw(m_shape);
+        }
 
         if (showHitboxes)
         {

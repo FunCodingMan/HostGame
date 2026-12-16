@@ -1,11 +1,221 @@
 #include "Entities/Boss/Boss.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <fstream>
 #include <iostream>
+#include <sstream>
 
 #include "Core/Map/Map.hpp"
 #include "Core/Utils/RandomUtils/RandomUtils.hpp"
+
+namespace
+{
+    struct ParsedSpawnPoint
+    {
+        int frame = -1;
+        float x = 0.f;
+        float y = 0.f;
+    };
+
+    std::string ReadTextFile(const std::string& path)
+    {
+        std::ifstream file(path);
+        if (!file.is_open())
+        {
+            return {};
+        }
+
+        std::ostringstream buffer;
+        buffer << file.rdbuf();
+        return buffer.str();
+    }
+
+    std::size_t FindMatchingBracket(const std::string& text,
+                                    std::size_t openPos,
+                                    char openChar,
+                                    char closeChar)
+    {
+        int depth = 0;
+        bool inString = false;
+        bool escaped = false;
+
+        for (std::size_t i = openPos; i < text.size(); ++i)
+        {
+            char c = text[i];
+
+            if (inString)
+            {
+                if (escaped)
+                {
+                    escaped = false;
+                }
+                else if (c == '\\')
+                {
+                    escaped = true;
+                }
+                else if (c == '"')
+                {
+                    inString = false;
+                }
+                continue;
+            }
+
+            if (c == '"')
+            {
+                inString = true;
+            }
+            else if (c == openChar)
+            {
+                ++depth;
+            }
+            else if (c == closeChar)
+            {
+                --depth;
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        return std::string::npos;
+    }
+
+    bool FindAnimationObject(const std::string& json,
+                             const std::string& animationName,
+                             std::string& out)
+    {
+        const std::string key = "\"" + animationName + "\"";
+        std::size_t keyPos = json.find(key);
+        if (keyPos == std::string::npos)
+        {
+            return false;
+        }
+
+        std::size_t colon = json.find(':', keyPos + key.size());
+        if (colon == std::string::npos)
+        {
+            return false;
+        }
+
+        std::size_t open = json.find('{', colon);
+        if (open == std::string::npos)
+        {
+            return false;
+        }
+
+        std::size_t close = FindMatchingBracket(json, open, '{', '}');
+        if (close == std::string::npos)
+        {
+            return false;
+        }
+
+        out = json.substr(open, close - open + 1);
+        return true;
+    }
+
+    bool ExtractNumber(const std::string& object, const std::string& key, float& out)
+    {
+        const std::string quotedKey = "\"" + key + "\"";
+        std::size_t keyPos = object.find(quotedKey);
+        if (keyPos == std::string::npos)
+        {
+            return false;
+        }
+
+        std::size_t colon = object.find(':', keyPos + quotedKey.size());
+        if (colon == std::string::npos)
+        {
+            return false;
+        }
+
+        std::size_t start = colon + 1;
+        while (start < object.size() &&
+               std::isspace(static_cast<unsigned char>(object[start])))
+        {
+            ++start;
+        }
+
+        std::size_t end = start;
+        while (end < object.size() &&
+               object[end] != ',' && object[end] != '}' &&
+               object[end] != '\n' && object[end] != '\r')
+        {
+            ++end;
+        }
+
+        std::istringstream stream(object.substr(start, end - start));
+        return static_cast<bool>(stream >> out);
+    }
+
+    std::vector<ParsedSpawnPoint> ParseSpawnPoints(const std::string& animationObject)
+    {
+        std::vector<ParsedSpawnPoint> points;
+
+        std::size_t keyPos = animationObject.find("\"spawn_points\"");
+        if (keyPos == std::string::npos)
+        {
+            return points;
+        }
+
+        std::size_t colon = animationObject.find(':', keyPos + 14);
+        if (colon == std::string::npos)
+        {
+            return points;
+        }
+
+        std::size_t arrayOpen = animationObject.find('[', colon);
+        if (arrayOpen == std::string::npos)
+        {
+            return points;
+        }
+
+        std::size_t arrayClose =
+            FindMatchingBracket(animationObject, arrayOpen, '[', ']');
+        if (arrayClose == std::string::npos)
+        {
+            return points;
+        }
+
+        std::size_t cursor = arrayOpen + 1;
+        while (cursor < arrayClose)
+        {
+            std::size_t objectOpen = animationObject.find('{', cursor);
+            if (objectOpen == std::string::npos || objectOpen >= arrayClose)
+            {
+                break;
+            }
+
+            std::size_t objectClose =
+                FindMatchingBracket(animationObject, objectOpen, '{', '}');
+            if (objectClose == std::string::npos || objectClose > arrayClose)
+            {
+                break;
+            }
+
+            std::string object =
+                animationObject.substr(objectOpen, objectClose - objectOpen + 1);
+
+            ParsedSpawnPoint point;
+            float frame = -1.f;
+            if (ExtractNumber(object, "x", point.x) &&
+                ExtractNumber(object, "y", point.y))
+            {
+                if (ExtractNumber(object, "frame", frame))
+                {
+                    point.frame = static_cast<int>(frame);
+                }
+                points.push_back(point);
+            }
+
+            cursor = objectClose + 1;
+        }
+
+        return points;
+    }
+}
 
 namespace
 {
@@ -66,6 +276,15 @@ Boss::Boss(sf::Vector2f feetPosition)
     m_shield.setFillColor(sf::Color::Transparent);
     m_shield.setOutlineThickness(Config::BOSS_SHIELD_OUTLINE);
 
+    m_laserBeam.setSize(sf::Vector2f(Config::BOSS_LASER_LENGTH, Config::BOSS_LASER_THICKNESS));
+    m_laserBeam.setOrigin(0.f, Config::BOSS_LASER_THICKNESS / 2.f);
+    m_laserBeam.setFillColor(Config::BOSS_LASER_COLOR);
+
+    m_laserGlow.setSize(sf::Vector2f(Config::BOSS_LASER_LENGTH,
+                                     Config::BOSS_LASER_GLOW_THICKNESS));
+    m_laserGlow.setOrigin(0.f, Config::BOSS_LASER_GLOW_THICKNESS / 2.f);
+    m_laserGlow.setFillColor(Config::BOSS_LASER_GLOW_COLOR);
+
     SetFeetPosition(feetPosition);
     LoadClips();
     SetPhase(Phase::One);
@@ -74,6 +293,13 @@ Boss::Boss(sf::Vector2f feetPosition)
 
 void Boss::LoadClips()
 {
+    const std::string jsonPath = "../assets/animations/boss/animations.json";
+    const std::string json = ReadTextFile(jsonPath);
+    if (json.empty())
+    {
+        std::cerr << "Ошибка: Не удалось загрузить " << jsonPath << std::endl;
+    }
+
     for (const BossClipDefinition& definition : BOSS_CLIPS)
     {
         Clip clip;
@@ -90,6 +316,19 @@ void Boss::LoadClips()
             std::cerr << "Ошибка: Не удалось загрузить " << path << std::endl;
         }
         clip.texture.setSmooth(false);
+
+        std::string animationObject;
+        if (!json.empty() &&
+            FindAnimationObject(json, definition.name, animationObject))
+        {
+            for (const ParsedSpawnPoint& parsed : ParseSpawnPoints(animationObject))
+            {
+                SpawnPoint point;
+                point.frame = parsed.frame;
+                point.position = sf::Vector2f(parsed.x, parsed.y);
+                clip.spawnPoints.push_back(point);
+            }
+        }
 
         m_clips.emplace(definition.name, std::move(clip));
     }
@@ -148,10 +387,16 @@ void Boss::Update(const GameContext& ctx)
 
     if (m_sequence == Sequence::None)
     {
-        UpdateBehaviour(ctx);
+        UpdateAttack(ctx);
+
+        if (m_attack == Attack::None)
+        {
+            UpdateBehaviour(ctx);
+        }
     }
 
     UpdateAnimation(ctx.dt);
+    UpdateAnimationSpawns(ctx);
     UpdateShieldVisual(ctx.dt);
     UpdateSpriteTransform();
 }
@@ -198,6 +443,11 @@ void Boss::UpdateSequence(float dt)
 
 void Boss::UpdateShieldVisual(float dt)
 {
+    if (m_shieldFlashTimer > 0.f)
+    {
+        m_shieldFlashTimer -= dt;
+    }
+
     if (!m_shieldActive)
     {
         return;
@@ -206,7 +456,7 @@ void Boss::UpdateShieldVisual(float dt)
     m_shieldPulse += dt;
 
     sf::Color color = Config::BOSS_SHIELD_COLOR;
-    if (m_sequence == Sequence::ShieldHit)
+    if (m_sequence == Sequence::ShieldHit || m_shieldFlashTimer > 0.f)
     {
         color = sf::Color(235, 250, 255);
     }
@@ -216,6 +466,390 @@ void Boss::UpdateShieldVisual(float dt)
     m_shield.setOutlineColor(color);
     m_shield.setPosition(m_feetPosition.x,
                          m_feetPosition.y - Config::BOSS_HITBOX_HEIGHT / 2.f);
+}
+
+void Boss::UpdateAttack(const GameContext& ctx)
+{
+    if (m_attack == Attack::None)
+    {
+        if (!m_autonomous || ctx.playerAvatar == nullptr || ctx.playerAvatar->IsDead())
+        {
+            return;
+        }
+
+        m_attackCooldown -= ctx.dt;
+        if (m_attackCooldown > 0.f)
+        {
+            return;
+        }
+
+        switch (m_nextAttackIndex % 3)
+        {
+            case 0:
+                StartRocketAttack(ctx);
+                break;
+            case 1:
+                StartFireAttack(ctx);
+                break;
+            case 2:
+                StartLaserAttack(ctx);
+                break;
+            default:
+                break;
+        }
+
+        ++m_nextAttackIndex;
+        return;
+    }
+
+    m_attackTimer -= ctx.dt;
+
+    switch (m_attack)
+    {
+        case Attack::Rocket:
+            if (m_attackTimer <= 0.f)
+            {
+                m_attack = Attack::None;
+                ResetAttackCooldown();
+                StartIdle();
+            }
+            break;
+        case Attack::Fire:
+            if (m_attackTimer <= 0.f)
+            {
+                m_attack = Attack::None;
+                ResetAttackCooldown();
+                StartIdle();
+            }
+            break;
+        case Attack::LaserCharge:
+            UpdateLaserAim(ctx);
+
+            if (m_attackTimer <= 0.f)
+            {
+                m_attack = Attack::LaserFire;
+                m_attackTimer = Config::BOSS_LASER_FIRE_TIME;
+                PlayAnimation("laser_fire", true);
+                UpdateLaserBeam();
+            }
+            break;
+        case Attack::LaserFire:
+            if (m_attackTimer <= 0.f)
+            {
+                m_attack = Attack::LaserRecover;
+                m_attackTimer = Config::BOSS_LASER_RECOVER_TIME;
+                PlayAnimation("laser_recover", true);
+            }
+            break;
+        case Attack::LaserRecover:
+            if (m_attackTimer <= 0.f)
+            {
+                m_attack = Attack::None;
+                ResetAttackCooldown();
+                StartIdle();
+            }
+            break;
+        case Attack::None:
+        default:
+            break;
+    }
+}
+
+void Boss::StartRocketAttack(const GameContext& ctx)
+{
+    if (ctx.playerAvatar == nullptr || ctx.playerAvatar->IsDead())
+    {
+        return;
+    }
+
+    sf::Vector2f target = GetTargetCenter(ctx);
+    m_lookDir = target.x >= m_feetPosition.x ? 1 : -1;
+    m_attack = Attack::Rocket;
+    m_attackTimer = Config::BOSS_ROCKET_ATTACK_TIME;
+    m_spawnPointsFired.clear();
+
+    auto clipIt = m_clips.find("rocket_launch");
+    if (clipIt != m_clips.end())
+    {
+        m_spawnPointsFired.assign(clipIt->second.spawnPoints.size(), false);
+    }
+
+    PlayAnimation("rocket_launch", true);
+}
+
+void Boss::StartFireAttack(const GameContext& ctx)
+{
+    if (ctx.playerAvatar == nullptr || ctx.playerAvatar->IsDead())
+    {
+        return;
+    }
+
+    sf::Vector2f target = GetTargetCenter(ctx);
+    m_lookDir = target.x >= m_feetPosition.x ? 1 : -1;
+    m_attack = Attack::Fire;
+    m_attackTimer = Config::BOSS_FIRE_ATTACK_TIME;
+    m_lastSpawnFrame = -1;
+    PlayAnimation("fire", true);
+}
+
+void Boss::StartLaserAttack(const GameContext& ctx)
+{
+    if (ctx.playerAvatar == nullptr || ctx.playerAvatar->IsDead())
+    {
+        return;
+    }
+
+    sf::Vector2f target = GetTargetCenter(ctx);
+    m_lookDir = target.x >= m_feetPosition.x ? 1 : -1;
+    m_attack = Attack::LaserCharge;
+    m_attackTimer = Config::BOSS_LASER_CHARGE_TIME;
+    m_laserOrigin = GetAttackOrigin();
+    PlayAnimation("laser_charge", true);
+    UpdateLaserAim(ctx);
+}
+
+void Boss::FireRocketFromSpawnPoint(const SpawnPoint& point,
+                                   const GameContext& ctx)
+{
+    if (ctx.bullets == nullptr || ctx.playerAvatar == nullptr ||
+        ctx.playerAvatar->IsDead())
+    {
+        return;
+    }
+
+    sf::Vector2f origin = SpawnPointToWorld(point);
+    sf::Vector2f direction = GetTargetCenter(ctx) - origin;
+    if (std::hypot(direction.x, direction.y) < 0.001f)
+    {
+        return;
+    }
+
+    ctx.bullets->SpawnRocket(origin,
+                             direction,
+                             Config::BOSS_ROCKET_DAMAGE,
+                             false,
+                             ctx.playerAvatar,
+                             Config::BOSS_ROCKET_SPEED,
+                             Config::BOSS_ROCKET_TURN_RATE_DEG,
+                             Config::BOSS_ROCKET_LIFETIME);
+}
+
+void Boss::FireBulletFromSpawnPoint(const SpawnPoint& point,
+                                   const GameContext& ctx)
+{
+    if (ctx.bullets == nullptr || ctx.playerAvatar == nullptr ||
+        ctx.playerAvatar->IsDead())
+    {
+        return;
+    }
+
+    sf::Vector2f origin = SpawnPointToWorld(point);
+    sf::Vector2f direction = GetTargetCenter(ctx) - origin;
+    if (std::hypot(direction.x, direction.y) < 0.001f)
+    {
+        return;
+    }
+
+    ctx.bullets->Spawn(origin, direction, Config::BOSS_FIRE_BULLET_DAMAGE, false);
+}
+
+void Boss::UpdateAnimationSpawns(const GameContext& ctx)
+{
+    auto clipIt = m_clips.find(m_currentClip);
+    if (clipIt == m_clips.end())
+    {
+        return;
+    }
+
+    const std::vector<SpawnPoint>& points = clipIt->second.spawnPoints;
+
+    if (m_attack == Attack::Rocket && m_currentClip == "rocket_launch")
+    {
+        if (m_spawnPointsFired.size() != points.size())
+        {
+            m_spawnPointsFired.assign(points.size(), false);
+        }
+
+        for (std::size_t i = 0; i < points.size(); ++i)
+        {
+            if (m_spawnPointsFired[i] || points[i].frame < 0 ||
+                m_frameIndex < points[i].frame)
+            {
+                continue;
+            }
+
+            FireRocketFromSpawnPoint(points[i], ctx);
+            m_spawnPointsFired[i] = true;
+        }
+        return;
+    }
+
+    if (m_attack == Attack::Fire && m_currentClip == "fire")
+    {
+        if (m_frameIndex == m_lastSpawnFrame)
+        {
+            return;
+        }
+
+        m_lastSpawnFrame = m_frameIndex;
+
+        for (const SpawnPoint& point : points)
+        {
+            if (point.frame == m_frameIndex)
+            {
+                FireBulletFromSpawnPoint(point, ctx);
+            }
+        }
+    }
+}
+
+void Boss::UpdateLaserAim(const GameContext& ctx)
+{
+    if (ctx.playerAvatar == nullptr || ctx.playerAvatar->IsDead())
+    {
+        return;
+    }
+
+    m_laserOrigin = GetAttackOrigin();
+    sf::Vector2f target = GetTargetCenter(ctx);
+    sf::Vector2f toTarget = target - m_laserOrigin;
+
+    m_laserAngleRad = std::atan2(toTarget.y, toTarget.x);
+    m_laserLength = ComputeLaserLength(ctx);
+    UpdateLaserBeam();
+}
+
+void Boss::UpdateLaserBeam()
+{
+    const float angleDeg = m_laserAngleRad * Config::RAD_TO_DEG;
+
+    m_laserBeam.setSize(sf::Vector2f(m_laserLength, Config::BOSS_LASER_THICKNESS));
+    m_laserBeam.setOrigin(0.f, Config::BOSS_LASER_THICKNESS / 2.f);
+    m_laserBeam.setPosition(m_laserOrigin);
+    m_laserBeam.setRotation(angleDeg);
+
+    m_laserGlow.setSize(sf::Vector2f(m_laserLength,
+                                     Config::BOSS_LASER_GLOW_THICKNESS));
+    m_laserGlow.setOrigin(0.f, Config::BOSS_LASER_GLOW_THICKNESS / 2.f);
+    m_laserGlow.setPosition(m_laserOrigin);
+    m_laserGlow.setRotation(angleDeg);
+}
+
+float Boss::ComputeLaserLength(const GameContext& ctx) const
+{
+    if (ctx.levelMap == nullptr)
+    {
+        return Config::BOSS_LASER_LENGTH;
+    }
+
+    const float step = 8.f;
+    const float mapWidth = ctx.levelMap->GetWidthInPixels();
+    const float mapHeight = ctx.levelMap->GetHeightInPixels();
+    const float tileSize = static_cast<float>(ctx.levelMap->GetTileSize());
+    const float cosA = std::cos(m_laserAngleRad);
+    const float sinA = std::sin(m_laserAngleRad);
+
+    for (float distance = step; distance < Config::BOSS_LASER_LENGTH; distance += step)
+    {
+        float x = m_laserOrigin.x + cosA * distance;
+        float y = m_laserOrigin.y + sinA * distance;
+
+        if (x < 0.f || y < 0.f || x >= mapWidth || y >= mapHeight)
+        {
+            return distance;
+        }
+
+        int tx = static_cast<int>(std::floor(x / tileSize));
+        int ty = static_cast<int>(std::floor(y / tileSize));
+
+        if (ctx.levelMap->IsSolid(tx, ty, Config::EntityType::Bullet))
+        {
+            return distance;
+        }
+    }
+
+    return Config::BOSS_LASER_LENGTH;
+}
+
+sf::Vector2f Boss::GetTargetCenter(const GameContext& ctx) const
+{
+    if (ctx.playerAvatar == nullptr)
+    {
+        return m_feetPosition;
+    }
+
+    sf::FloatRect bounds = ctx.playerAvatar->GetBounds();
+    return sf::Vector2f(bounds.left + bounds.width / 2.f,
+                        bounds.top + bounds.height / 2.f);
+}
+
+sf::Vector2f Boss::GetAttackOrigin() const
+{
+    auto clipIt = m_clips.find("laser_fire");
+    if (clipIt != m_clips.end() && !clipIt->second.spawnPoints.empty())
+    {
+        return SpawnPointToWorld(clipIt->second.spawnPoints.front());
+    }
+
+    return sf::Vector2f(m_feetPosition.x + static_cast<float>(m_lookDir) * 36.f,
+                        m_feetPosition.y - 82.f);
+}
+
+sf::Vector2f Boss::SpawnPointToWorld(const SpawnPoint& point) const
+{
+    const float scaleX = static_cast<float>(m_lookDir) * Config::BOSS_SPRITE_SCALE;
+    const float scaleY = Config::BOSS_SPRITE_SCALE;
+
+    return sf::Vector2f(
+        m_feetPosition.x +
+            (point.position.x - Config::BOSS_SPRITE_ORIGIN_X) * scaleX,
+        m_feetPosition.y +
+            (point.position.y - Config::BOSS_SPRITE_ORIGIN_Y) * scaleY);
+}
+
+void Boss::CancelAttack()
+{
+    m_attack = Attack::None;
+    m_attackTimer = 0.f;
+    m_spawnPointsFired.clear();
+    m_lastSpawnFrame = -1;
+}
+
+void Boss::ResetAttackCooldown()
+{
+    m_attackCooldown = RandomUtils::Float(Config::BOSS_ATTACK_COOLDOWN_MIN,
+                                         Config::BOSS_ATTACK_COOLDOWN_MAX);
+}
+
+bool Boss::IsLaserActive() const
+{
+    return m_attack == Attack::LaserFire;
+}
+
+bool Boss::LaserHits(const sf::FloatRect& bounds) const
+{
+    if (!IsLaserActive())
+    {
+        return false;
+    }
+
+    sf::Vector2f center(bounds.left + bounds.width / 2.f,
+                        bounds.top + bounds.height / 2.f);
+    sf::Vector2f relative = center - m_laserOrigin;
+
+    float cosA = std::cos(m_laserAngleRad);
+    float sinA = std::sin(m_laserAngleRad);
+    float along = relative.x * cosA + relative.y * sinA;
+    float perpendicular = std::abs(-relative.x * sinA + relative.y * cosA);
+
+    if (along < 0.f || along > m_laserLength)
+    {
+        return false;
+    }
+
+    float halfWidth = Config::BOSS_LASER_THICKNESS / 2.f +
+                      std::max(bounds.width, bounds.height) / 2.f;
+    return perpendicular <= halfWidth;
 }
 
 void Boss::TakeDamage(float amount)
@@ -241,7 +875,10 @@ void Boss::OnShieldHit()
         return;
     }
 
-    if (m_sequence == Sequence::ShieldBreak ||
+    m_shieldFlashTimer = Config::BOSS_SHIELD_HIT_TIME;
+
+    if (m_attack != Attack::None ||
+        m_sequence == Sequence::ShieldBreak ||
         m_sequence == Sequence::Stagger ||
         m_sequence == Sequence::PhaseTransition)
     {
@@ -260,6 +897,7 @@ void Boss::OnGeneratorsDestroyed()
         return;
     }
 
+    CancelAttack();
     m_shieldActive = false;
     m_sequence = Sequence::ShieldBreak;
     m_sequenceTimer = Config::BOSS_SHIELD_OFF_TIME;
@@ -539,6 +1177,12 @@ void Boss::Draw(sf::RenderWindow& window)
     if (m_shieldActive)
     {
         window.draw(m_shield);
+    }
+
+    if (IsLaserActive())
+    {
+        window.draw(m_laserGlow);
+        window.draw(m_laserBeam);
     }
 
     if (Entity::AreHitboxesVisible())
