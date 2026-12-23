@@ -7,8 +7,10 @@
 #include <iostream>
 #include <sstream>
 
+#include "Core/GameKeyboard/GameKeyboard.hpp"
 #include "Core/Map/Map.hpp"
 #include "Core/Utils/RandomUtils/RandomUtils.hpp"
+#include "Core/Utils/StringUtils/StringUtils.hpp"
 
 namespace
 {
@@ -259,7 +261,7 @@ namespace
 }
 
 Boss::Boss(sf::Vector2f feetPosition)
-    : LivingEntity(2000.f)
+    : LivingEntity(Config::BOSS_MAX_HEALTH)
 {
     m_hitbox.setSize(sf::Vector2f(Config::BOSS_HITBOX_WIDTH, Config::BOSS_HITBOX_HEIGHT));
     m_hitbox.setOrigin(Config::BOSS_HITBOX_WIDTH / 2.f, Config::BOSS_HITBOX_HEIGHT / 2.f);
@@ -291,6 +293,10 @@ Boss::Boss(sf::Vector2f feetPosition)
     m_coreMarker.setFillColor(sf::Color::Transparent);
     m_coreMarker.setOutlineColor(Config::BOSS_CORE_MARKER_COLOR);
     m_coreMarker.setOutlineThickness(2.f);
+
+    m_properties.SetSfString("name",
+                             StringUtils::ToSfStringFromUtf8("Бронированный Командир"));
+    m_properties.SetInt("access_level", 1);
 
     SetFeetPosition(feetPosition);
     LoadClips();
@@ -386,6 +392,17 @@ void Boss::Update(const GameContext& ctx)
     if (m_isDead)
     {
         UpdateAnimation(ctx.dt);
+        UpdateSpriteTransform();
+        return;
+    }
+
+    if (m_isPlayerControlled)
+    {
+        UpdatePlayerControlled(ctx);
+        UpdateAnimation(ctx.dt);
+        UpdateAnimationSpawns(ctx);
+        UpdateShieldVisual(ctx.dt);
+        UpdateCoreMarker(ctx.dt);
         UpdateSpriteTransform();
         return;
     }
@@ -502,6 +519,216 @@ void Boss::UpdateShieldVisual(float dt)
     m_shield.setOutlineColor(color);
     m_shield.setPosition(m_feetPosition.x,
                          m_feetPosition.y - Config::BOSS_HITBOX_HEIGHT / 2.f);
+}
+
+void Boss::UpdatePlayerControlled(const GameContext& ctx)
+{
+    const float dt = ctx.dt;
+
+    if (m_playerRocketCooldown > 0.f)
+    {
+        m_playerRocketCooldown -= dt;
+    }
+
+    if (m_playerRocketLock > 0.f)
+    {
+        m_playerRocketLock -= dt;
+        if (m_playerRocketLock <= 0.f)
+        {
+            m_playerRocketFiring = false;
+        }
+    }
+
+    if (m_playerOverheatTimer > 0.f)
+    {
+        m_playerOverheatTimer -= dt;
+        m_playerHeat = std::max(0.f,
+            m_playerHeat - Config::BOSS_FINAL_HEAT_COOL_RATE * dt);
+
+        if (m_playerOverheatTimer <= 0.f)
+        {
+            m_playerHeat = 0.f;
+            PlayAnimation("idle_phase3", true);
+        }
+        return;
+    }
+
+    m_lookDir = ctx.mousePos.x >= m_feetPosition.x ? 1 : -1;
+
+    bool moving = false;
+    if (m_playerRocketLock <= 0.f && !m_playerLaserActive)
+    {
+        int moveDir = 0;
+        bool left = GameKeyboard::IsLeftKeyPressed();
+        bool right = GameKeyboard::IsRightKeyPressed();
+
+        if (left != right)
+        {
+            moveDir = left ? -1 : 1;
+        }
+
+        if (moveDir != 0)
+        {
+            float mapWidth = ctx.levelMap != nullptr
+                ? ctx.levelMap->GetWidthInPixels()
+                : 99999.f;
+            float nextX = m_feetPosition.x + static_cast<float>(moveDir) *
+                          Config::BOSS_FINAL_WALK_SPEED * dt;
+            m_feetPosition.x = std::clamp(nextX, 128.f, mapWidth - 128.f);
+            m_hitbox.setPosition(m_feetPosition.x,
+                m_feetPosition.y - Config::BOSS_HITBOX_HEIGHT / 2.f);
+            moving = true;
+        }
+    }
+
+    if (GameKeyboard::IsShootKeyPressed() && m_playerRocketLock <= 0.f)
+    {
+        if (!m_playerLaserActive)
+        {
+            StartPlayerLaser(ctx);
+        }
+
+        UpdatePlayerLaserAim(ctx);
+        m_playerHeat += Config::BOSS_FINAL_LASER_HEAT_RATE * dt;
+
+        if (m_playerHeat >= 100.f)
+        {
+            m_playerHeat = 100.f;
+            StopPlayerLaser();
+            m_playerOverheatTimer = Config::BOSS_FINAL_OVERHEAT_TIME;
+            PlayAnimation("overheat", true);
+            return;
+        }
+    }
+    else if (m_playerLaserActive)
+    {
+        StopPlayerLaser();
+    }
+
+    if (!m_playerLaserActive && m_playerRocketLock <= 0.f)
+    {
+        m_playerHeat = std::max(0.f,
+            m_playerHeat - Config::BOSS_FINAL_HEAT_COOL_RATE * dt);
+
+        if (GameKeyboard::IsEjectKeyPressed() &&
+            m_playerRocketCooldown <= 0.f &&
+            m_playerHeat + 20.f < 100.f)
+        {
+            FirePlayerRockets(ctx);
+            m_playerRocketCooldown = Config::BOSS_FINAL_ROCKET_COOLDOWN;
+            m_playerRocketLock = Config::BOSS_ROCKET_ATTACK_TIME;
+            m_playerHeat = std::min(100.f, m_playerHeat + 20.f);
+            PlayAnimation("rocket_launch", true);
+
+            if (m_playerHeat >= 100.f)
+            {
+                m_playerOverheatTimer = Config::BOSS_FINAL_OVERHEAT_TIME;
+                PlayAnimation("overheat", true);
+            }
+            return;
+        }
+    }
+
+    if (m_playerLaserActive)
+    {
+        PlayAnimation("laser_fire");
+    }
+    else if (m_playerRocketLock > 0.f)
+    {
+        PlayAnimation("rocket_launch");
+    }
+    else if (moving)
+    {
+        PlayAnimation("walk_phase3");
+    }
+    else
+    {
+        PlayAnimation("idle_phase3");
+    }
+}
+
+void Boss::UpdatePlayerLaserAim(const GameContext& ctx)
+{
+    m_lookDir = ctx.mousePos.x >= m_feetPosition.x ? 1 : -1;
+    m_laserOrigin = GetAttackOrigin();
+
+    sf::Vector2f toMouse = ctx.mousePos - m_laserOrigin;
+    if (std::hypot(toMouse.x, toMouse.y) < 0.001f)
+    {
+        return;
+    }
+
+    m_laserAngleRad = std::atan2(toMouse.y, toMouse.x);
+    m_laserLength = ComputeLaserLength(ctx);
+    UpdateLaserBeam();
+}
+
+void Boss::StartPlayerLaser(const GameContext& ctx)
+{
+    m_playerLaserActive = true;
+    PlayAnimation("laser_fire", true);
+    UpdatePlayerLaserAim(ctx);
+}
+
+void Boss::StopPlayerLaser()
+{
+    m_playerLaserActive = false;
+}
+
+void Boss::FirePlayerRockets(const GameContext& ctx)
+{
+    (void)ctx;
+    auto clipIt = m_clips.find("rocket_launch");
+    if (clipIt == m_clips.end())
+    {
+        return;
+    }
+
+    m_spawnPointsFired.assign(clipIt->second.spawnPoints.size(), false);
+    m_playerRocketFiring = true;
+}
+
+void Boss::FirePlayerRocketFromSpawnPoint(const SpawnPoint& point,
+                                          const GameContext& ctx)
+{
+    if (ctx.bullets == nullptr)
+    {
+        return;
+    }
+
+    sf::Vector2f origin = SpawnPointToWorld(point);
+    sf::Vector2f direction = ctx.mousePos - origin;
+    if (std::hypot(direction.x, direction.y) < 0.001f)
+    {
+        return;
+    }
+
+    ctx.bullets->SpawnRocket(origin,
+                             direction,
+                             Config::BOSS_FINAL_ROCKET_DAMAGE,
+                             true,
+                             nullptr,
+                             Config::BOSS_FINAL_ROCKET_SPEED,
+                             0.f,
+                             Config::BOSS_FINAL_ROCKET_LIFETIME);
+}
+
+void Boss::StopPlayerAttacks()
+{
+    m_playerLaserActive = false;
+    m_playerRocketFiring = false;
+    m_playerRocketLock = 0.f;
+    m_playerOverheatTimer = 0.f;
+    m_playerHeat = 0.f;
+}
+
+void Boss::Die()
+{
+    m_isDead = true;
+    m_isPlayerControlled = false;
+    m_autonomous = false;
+    StopPlayerAttacks();
+    PlayAnimation("death", true);
 }
 
 void Boss::UpdateAttack(const GameContext& ctx)
@@ -777,6 +1004,27 @@ void Boss::UpdateAnimationSpawns(const GameContext& ctx)
 
     const std::vector<SpawnPoint>& points = clipIt->second.spawnPoints;
 
+    if (m_playerRocketFiring && m_currentClip == "rocket_launch")
+    {
+        if (m_spawnPointsFired.size() != points.size())
+        {
+            m_spawnPointsFired.assign(points.size(), false);
+        }
+
+        for (std::size_t i = 0; i < points.size(); ++i)
+        {
+            if (m_spawnPointsFired[i] || points[i].frame < 0 ||
+                m_frameIndex < points[i].frame)
+            {
+                continue;
+            }
+
+            FirePlayerRocketFromSpawnPoint(points[i], ctx);
+            m_spawnPointsFired[i] = true;
+        }
+        return;
+    }
+
     if (m_attack == Attack::Rocket && m_currentClip == "rocket_launch")
     {
         if (m_spawnPointsFired.size() != points.size())
@@ -942,7 +1190,7 @@ bool Boss::IsLaserActive() const
 
 bool Boss::LaserHits(const sf::FloatRect& bounds) const
 {
-    if (!IsLaserActive())
+    if (!IsLaserActive() && !IsPlayerLaserActive())
     {
         return false;
     }
@@ -1293,7 +1541,7 @@ void Boss::Draw(sf::RenderWindow& window)
         window.draw(m_shield);
     }
 
-    if (IsLaserActive())
+    if (IsLaserActive() || IsPlayerLaserActive())
     {
         window.draw(m_laserGlow);
         window.draw(m_laserBeam);

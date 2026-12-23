@@ -480,6 +480,38 @@ namespace Config
     inline constexpr float BOSS_CORE_MARKER_RADIUS    = 16.f;
 
     inline const sf::Color BOSS_CORE_MARKER_COLOR     = sf::Color(255, 150, 60);
+
+    inline constexpr float BOSS_MAX_HEALTH            = 250.f;
+    inline constexpr float BOSS_FINAL_WALK_SPEED      = 120.f;
+    inline constexpr float BOSS_FINAL_LASER_DPS       = 6.f;
+    inline constexpr float BOSS_FINAL_LASER_HEAT_RATE = 55.f;
+    inline constexpr float BOSS_FINAL_HEAT_COOL_RATE  = 45.f;
+    inline constexpr float BOSS_FINAL_OVERHEAT_TIME   = 1.5f;
+    inline constexpr float BOSS_FINAL_ROCKET_COOLDOWN = 0.9f;
+    inline constexpr float BOSS_FINAL_ROCKET_DAMAGE   = 2.f;
+    inline constexpr float BOSS_FINAL_ROCKET_SPEED    = 520.f;
+    inline constexpr float BOSS_FINAL_ROCKET_LIFETIME = 3.f;
+    inline constexpr float BOSS_FINAL_CONTACT_DAMAGE  = 1.f;
+    inline constexpr int   BOSS_FINAL_MAX_ALIVE        = 18;
+    inline constexpr float BOSS_FINAL_SPAWN_INTERVAL   = 0.3f;
+    inline constexpr float BOSS_FINAL_WAVE_DELAY       = 2.f;
+
+    inline constexpr float RUSH_MINION_SPEED          = 90.f;
+    inline constexpr float RUSH_MINION_MAX_HEALTH     = 2.f;
+    inline constexpr float RUSH_MINION_HITBOX_WIDTH   = 20.f;
+    inline constexpr float RUSH_MINION_HITBOX_HEIGHT  = 48.f;
+    inline constexpr float RUSH_MINION_SCALE          = 2.f;
+    inline constexpr float RUSH_MINION_CONTACT_COOLDOWN = 1.0f;
+    inline constexpr float RUSH_MINION_SECURITY_SPEED   = 140.f;
+    inline constexpr float RUSH_MINION_MILITARY_SPEED   = 100.f;
+    inline constexpr float RUSH_MINION_SECURITY_HEALTH  = 3.f;
+    inline constexpr float RUSH_MINION_MILITARY_HEALTH  = 2.f;
+    inline constexpr float RUSH_MINION_MELEE_STOP_DISTANCE = 50.f;
+    inline constexpr float RUSH_MINION_MILITARY_STOP_DISTANCE = 320.f;
+    inline constexpr float RUSH_MINION_MILITARY_FIRE_INTERVAL = 1.1f;
+    inline constexpr float RUSH_MINION_MILITARY_BULLET_DAMAGE = 1.f;
+    inline constexpr float RUSH_MINION_MILITARY_BULLET_SPEED = 480.f;
+    inline constexpr float RUSH_MINION_MILITARY_MUZZLE_DISTANCE = 22.f;
     inline constexpr float BOSS_LASER_CHARGE_TIME     = 1.f;
     inline constexpr float BOSS_LASER_FIRE_TIME       = 0.75f;
     inline constexpr float BOSS_LASER_RECOVER_TIME    = 0.9f;

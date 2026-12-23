@@ -101,6 +101,44 @@ void StatePlaying::UpdateHUD(float dt)
         m_screenHud.SetBossStatus(false, 0, false);
     }
 
+    if (boss != nullptr && boss->IsPossessed())
+    {
+        m_floatingHud.SetPosition(boss->GetPosition());
+        m_floatingHud.Update(boss->GetLife(), boss->GetMaxLife(),
+                             sf::Color(210, 45, 40));
+        m_floatingHud.HideAmmo();
+        m_floatingHud.UpdateArmor(0);
+
+        sf::String hint = sf::String(L"ФИНАЛЬНАЯ ФАЗА");
+        if (m_level.IsBossVictoryPlaying() || boss->IsDead())
+        {
+            hint = sf::String(L"БОСС УНИЧТОЖЕН");
+            m_screenHud.HideFinalHeat();
+        }
+        else
+        {
+            hint += sf::String(L"\nВолна ") +
+                    sf::String(std::to_wstring(m_level.GetFinalWave())) +
+                    sf::String(L"/3   Врагов: ") +
+                    sf::String(std::to_wstring(m_level.GetAliveRushMinions())) +
+                    sf::String(L"\nA/D: ходьба | ЛКМ: лазер | ПКМ: ракеты");
+
+            if (boss->IsOverheated())
+            {
+                hint += sf::String(L"\nПЕРЕГРЕВ!");
+            }
+
+            m_screenHud.SetFinalHeat(boss->GetHeatRatio(), boss->IsOverheated());
+        }
+
+        m_screenHud.SetHintText(hint);
+        m_screenHud.SetTimerText(m_level.GetStats().timeSpent,
+                                 m_data->window.getSize().x);
+        return;
+    }
+
+    m_screenHud.HideFinalHeat();
+
     LivingEntity* avatar = m_level.GetAvatar();
     m_floatingHud.SetPosition(avatar->GetPosition());
     m_floatingHud.UpdateArmor(m_level.GetArmorCharges());

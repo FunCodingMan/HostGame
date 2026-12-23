@@ -34,10 +34,10 @@ BulletManager::BulletManager()
 }
 
 void BulletManager::Spawn(sf::Vector2f origin, sf::Vector2f direction, float damage,
-                          bool fromPlayer)
+                          bool fromPlayer, float speed)
 {
     float length = std::hypot(direction.x, direction.y);
-    if (length == 0.f)
+    if (length == 0.f || speed <= 0.f)
     {
         return;
     }
@@ -56,11 +56,11 @@ void BulletManager::Spawn(sf::Vector2f origin, sf::Vector2f direction, float dam
         bullet.kind = BulletKind::Regular;
         bullet.origin = origin;
         bullet.position = origin;
-        bullet.velocity = unitDir * Config::BULLET_SPEED;
+        bullet.velocity = unitDir * speed;
         bullet.homingTarget = nullptr;
         bullet.angleDeg = std::atan2(unitDir.y, unitDir.x) * Config::RAD_TO_DEG;
         bullet.damage = damage;
-        bullet.speed = Config::BULLET_SPEED;
+        bullet.speed = speed;
         bullet.turnRateDeg = 0.f;
         bullet.lifeTimer = Config::BULLET_MAX_LIFETIME;
         bullet.animTimer = 0.f;

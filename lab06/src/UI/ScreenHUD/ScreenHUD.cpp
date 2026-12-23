@@ -1,7 +1,22 @@
 #include "ScreenHUD.hpp"
+#include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <iomanip>
 #include "Core/Config.hpp"
+
+namespace
+{
+    sf::Color MixColor(const sf::Color& from, const sf::Color& to, float t)
+    {
+        t = std::clamp(t, 0.f, 1.f);
+        auto mix = [t](sf::Uint8 a, sf::Uint8 b)
+        {
+            return static_cast<sf::Uint8>(a + (b - a) * t);
+        };
+        return sf::Color(mix(from.r, to.r), mix(from.g, to.g), mix(from.b, to.b));
+    }
+}
 
 void ScreenHUD::Init(const sf::Font& font, float windowWidth)
 {
@@ -31,6 +46,18 @@ void ScreenHUD::Init(const sf::Font& font, float windowWidth)
         pip.setOutlineColor(sf::Color(15, 18, 22));
         pip.setOutlineThickness(2.f);
     }
+
+    m_heatBarBack.setFillColor(sf::Color(25, 28, 32, 220));
+    m_heatBarBack.setOutlineColor(sf::Color(15, 18, 22));
+    m_heatBarBack.setOutlineThickness(2.f);
+
+    m_heatBarFill.setFillColor(sf::Color(70, 200, 80));
+
+    m_heatLabel.setFont(font);
+    m_heatLabel.setCharacterSize(16);
+    m_heatLabel.setFillColor(sf::Color(255, 220, 180));
+    m_heatLabel.setOutlineColor(sf::Color::Black);
+    m_heatLabel.setOutlineThickness(2.f);
 }
 
 void ScreenHUD::SetHintText(const sf::String& text)
@@ -61,6 +88,18 @@ void ScreenHUD::SetBossStatus(bool visible, int generatorsLeft, bool shieldActiv
     m_bossShieldActive = shieldActive;
     m_bossCoreExposed = coreExposed;
     m_bossPossessed = possessed;
+}
+
+void ScreenHUD::SetFinalHeat(float ratio, bool overheated)
+{
+    m_finalHeatVisible = true;
+    m_finalHeatRatio = ratio;
+    m_finalHeatOverheated = overheated;
+}
+
+void ScreenHUD::HideFinalHeat()
+{
+    m_finalHeatVisible = false;
 }
 
 void ScreenHUD::Draw(sf::RenderWindow& window)
@@ -113,4 +152,51 @@ void ScreenHUD::Draw(sf::RenderWindow& window)
             window.draw(m_bossPips[i]);
         }
     }
+
+    if (!m_finalHeatVisible)
+    {
+        return;
+    }
+
+    const float barWidth = 260.f;
+    const float barHeight = 14.f;
+    const float barX = (windowWidth - barWidth) / 2.f;
+    const float barY = 68.f;
+    const float heatRatio = std::clamp(m_finalHeatRatio, 0.f, 1.f);
+
+    sf::Color heatColor;
+    if (m_finalHeatOverheated)
+    {
+        const float pulse = 0.5f + 0.5f *
+            std::sin(m_heatPulseClock.getElapsedTime().asSeconds() * 9.f);
+        heatColor = MixColor(sf::Color(235, 40, 30), sf::Color(255, 150, 120), pulse);
+        m_heatLabel.setString(sf::String(L"ПЕРЕГРЕВ"));
+    }
+    else if (heatRatio < 0.5f)
+    {
+        heatColor = MixColor(sf::Color(70, 200, 80), sf::Color(240, 210, 50),
+                             heatRatio * 2.f);
+        m_heatLabel.setString(sf::String(L"ТЕПЛО"));
+    }
+    else
+    {
+        heatColor = MixColor(sf::Color(240, 210, 50), sf::Color(225, 55, 45),
+                             (heatRatio - 0.5f) * 2.f);
+        m_heatLabel.setString(sf::String(L"ТЕПЛО"));
+    }
+
+    m_heatBarBack.setSize({barWidth, barHeight});
+    m_heatBarBack.setPosition(barX, barY);
+    window.draw(m_heatBarBack);
+
+    m_heatBarFill.setSize({(barWidth - 4.f) * heatRatio, barHeight - 4.f});
+    m_heatBarFill.setPosition(barX + 2.f, barY + 2.f);
+    m_heatBarFill.setFillColor(heatColor);
+    window.draw(m_heatBarFill);
+
+    m_heatLabel.setFillColor(m_finalHeatOverheated ? heatColor
+                                                   : sf::Color(255, 220, 180));
+    const sf::FloatRect labelBounds = m_heatLabel.getLocalBounds();
+    m_heatLabel.setPosition(barX - labelBounds.width - 10.f, barY - 3.f);
+    window.draw(m_heatLabel);
 }

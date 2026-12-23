@@ -38,7 +38,8 @@ class BulletManager
   public:
     BulletManager();
 
-    void Spawn(sf::Vector2f origin, sf::Vector2f direction, float damage, bool fromPlayer);
+    void Spawn(sf::Vector2f origin, sf::Vector2f direction, float damage, bool fromPlayer,
+               float speed = Config::BULLET_SPEED);
     void SpawnRocket(sf::Vector2f origin,
                      sf::Vector2f direction,
                      float damage,

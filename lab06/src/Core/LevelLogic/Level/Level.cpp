@@ -67,6 +67,20 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_bossLaserDamageTimer = 0.f;
     m_bossGuardSpawnTimer = 4.5f;
     m_bossGuardSpawnIndex = 0;
+
+    m_camera.SetSize(sf::Vector2f(WINDOW_WIDTH / CAMERA_ZOOM,
+                                  WINDOW_HEIGHT / CAMERA_ZOOM));
+
+    m_rushMinions.clear();
+    m_finalPhase = false;
+    m_bossVictory = false;
+    m_bossDefeat = false;
+    m_finalWave = 0;
+    m_waveRemaining = 0;
+    m_waveSpawnTimer = 0.f;
+    m_rushSpawnSide = 0;
+    m_bossVictoryTimer = 0.f;
+    m_bossDefeatTimer = 0.f;
 }
 
 void Level::UpdateCamera(float dt, const LevelInput& input)
@@ -112,6 +126,13 @@ void Level::Update(float dt, const LevelInput& input)
     GameContext ctx = BuildContext(dt, input, noises);
 
     UpdateEntities(ctx);
+
+    if (m_boss != nullptr && m_boss->IsPossessed() && !m_finalPhase)
+    {
+        StartFinalPhase();
+    }
+
+    UpdateFinalPhase(ctx);
     UpdateBossGuardSpawns(dt);
     HandleBossLaserDamage(dt);
     UpdateBulletManager(ctx);
@@ -180,6 +201,15 @@ void Level::UpdateEntities(const GameContext& ctx)
     if (m_boss)
     {
         m_boss->Update(ctx);
+    }
+
+    if (m_boss && (m_finalPhase || m_boss->IsPossessed()))
+    {
+        for (auto& minion : m_rushMinions)
+        {
+            minion->SetTargetX(m_boss->GetFeetPosition().x);
+            minion->Update(ctx);
+        }
     }
 }
 
@@ -489,6 +519,18 @@ void Level::HandleTurretDashDamage()
 
 void Level::HandlePlayerBullet(Bullet& bullet, const sf::FloatRect& bounds)
 {
+    for (auto& minion : m_rushMinions)
+    {
+        if (minion->IsDead() || !bounds.intersects(minion->GetBounds()))
+        {
+            continue;
+        }
+
+        minion->TakeDamage(bullet.damage);
+        bullet.active = false;
+        return;
+    }
+
     if (m_boss && m_boss->IsShieldActive() &&
         bounds.intersects(m_boss->GetShieldBounds()))
     {
@@ -635,6 +677,221 @@ void Level::HandlePossession()
         PossessHost(enemy.get());
         break;
     }
+}
+
+int Level::GetAliveRushMinions() const
+{
+    int count = 0;
+    for (const auto& minion : m_rushMinions)
+    {
+        if (!minion->IsDead())
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+void Level::StartFinalPhase()
+{
+    m_finalPhase = true;
+    m_bossVictory = false;
+    m_bossDefeat = false;
+    m_finalWave = 1;
+    m_waveRemaining = 12;
+    m_waveSpawnTimer = 1.2f;
+    m_rushSpawnSide = 0;
+    m_bossVictoryTimer = 0.f;
+    m_bossDefeatTimer = 0.f;
+
+    m_parasite.SetPlayerControlled(false);
+    m_parasite.ResetMovement();
+    m_playerAvatar = m_boss.get();
+    m_currentHost = nullptr;
+    m_timeInCurrentHost = 0.f;
+    m_armorCharges = 0;
+
+    m_bullets.Clear();
+    m_rushMinions.clear();
+
+    m_boss->SetAutonomous(false);
+    m_boss->SetPlayerControlled(true);
+}
+
+void Level::SpawnRushMinion()
+{
+    if (m_boss == nullptr)
+    {
+        return;
+    }
+
+    const float mapWidth = m_map.GetWidthInPixels();
+    const float bossX = m_boss->GetFeetPosition().x;
+    const int spawnIndex = m_rushSpawnSide;
+    const bool spawnLeft = (spawnIndex % 2) == 0;
+    ++m_rushSpawnSide;
+
+    float x = spawnLeft ? std::max(96.f, bossX - 520.f)
+                        : std::min(mapWidth - 96.f, bossX + 520.f);
+
+    bool military = false;
+    if (m_finalWave == 1)
+    {
+        military = (spawnIndex % 3 == 2);
+    }
+    else if (m_finalWave == 2)
+    {
+        military = (spawnIndex % 2 == 1);
+    }
+    else
+    {
+        military = (spawnIndex % 5 >= 2);
+    }
+
+    RushMinion::Kind kind = military ? RushMinion::Kind::Military
+                                     : RushMinion::Kind::Security;
+    float baseSpeed = military ? Config::RUSH_MINION_MILITARY_SPEED
+                               : Config::RUSH_MINION_SECURITY_SPEED;
+    float speed = baseSpeed + RandomUtils::Float(-10.f, 14.f);
+
+    m_rushMinions.push_back(
+        std::make_unique<RushMinion>(sf::Vector2f(x, 734.f), speed, kind));
+}
+
+void Level::UpdateFinalPhase(const GameContext& ctx)
+{
+    if (!m_finalPhase || m_boss == nullptr)
+    {
+        return;
+    }
+
+    if (m_bossDefeat)
+    {
+        m_bossDefeatTimer += ctx.dt;
+
+        if (m_bossDefeatTimer >= 1.4f && m_bossDefeatTimer - ctx.dt < 1.4f)
+        {
+            m_boss->PlayAnimation("explosion", true);
+        }
+
+        if (m_bossDefeatTimer >= 2.6f && m_result == LevelResult::None)
+        {
+            m_result = LevelResult::Failed;
+        }
+        return;
+    }
+
+    if (m_bossVictory)
+    {
+        m_bossVictoryTimer += ctx.dt;
+
+        if (m_bossVictoryTimer >= 1.1f && m_bossVictoryTimer - ctx.dt < 1.1f)
+        {
+            m_boss->PlayAnimation("explosion", true);
+        }
+        else if (m_bossVictoryTimer >= 2.1f &&
+                 m_bossVictoryTimer - ctx.dt < 2.1f)
+        {
+            m_boss->PlayAnimation("wreck_idle", true);
+        }
+
+        if (m_bossVictoryTimer >= 3.0f && m_result == LevelResult::None)
+        {
+            if (m_audio != nullptr)
+            {
+                m_audio->StopSound(Config::SOUND_ID_HEARTBEAT);
+                m_audio->PlaySound(Config::SOUND_ID_WIN);
+            }
+            m_result = LevelResult::Completed;
+        }
+        return;
+    }
+
+    if (m_boss->IsDead())
+    {
+        m_bossDefeat = true;
+        m_bossDefeatTimer = 0.f;
+        m_rushMinions.clear();
+        if (m_audio != nullptr)
+        {
+            m_audio->StopSound(Config::SOUND_ID_HEARTBEAT);
+            m_audio->PlaySound(Config::SOUND_ID_LOSE);
+        }
+        return;
+    }
+
+    for (auto& minion : m_rushMinions)
+    {
+        if (minion->IsDead())
+        {
+            continue;
+        }
+
+        if (minion->DealsContactDamage() &&
+            minion->CanContact() &&
+            minion->GetBounds().intersects(m_boss->GetBounds()))
+        {
+            m_boss->TakeDamage(Config::BOSS_FINAL_CONTACT_DAMAGE);
+            minion->RegisterContact();
+        }
+    }
+
+    if (m_boss->IsPlayerLaserActive())
+    {
+        for (auto& minion : m_rushMinions)
+        {
+            if (!minion->IsDead() &&
+                m_boss->LaserHits(minion->GetBounds()))
+            {
+                minion->TakeDamage(Config::BOSS_FINAL_LASER_DPS * ctx.dt);
+            }
+        }
+    }
+
+    m_rushMinions.erase(
+        std::remove_if(m_rushMinions.begin(), m_rushMinions.end(),
+            [](const std::unique_ptr<RushMinion>& minion)
+            {
+                return minion->IsDead();
+            }),
+        m_rushMinions.end());
+
+    if (m_waveRemaining > 0)
+    {
+        m_waveSpawnTimer -= ctx.dt;
+
+        if (m_waveSpawnTimer <= 0.f &&
+            GetAliveRushMinions() < Config::BOSS_FINAL_MAX_ALIVE)
+        {
+            SpawnRushMinion();
+            --m_waveRemaining;
+            m_waveSpawnTimer = Config::BOSS_FINAL_SPAWN_INTERVAL;
+        }
+    }
+
+    if (m_waveRemaining == 0 && m_rushMinions.empty())
+    {
+        if (m_finalWave < 3)
+        {
+            ++m_finalWave;
+            m_waveRemaining = (m_finalWave == 2) ? 20 : 30;
+            m_waveSpawnTimer = Config::BOSS_FINAL_WAVE_DELAY;
+        }
+        else
+        {
+            StartBossVictory();
+        }
+    }
+}
+
+void Level::StartBossVictory()
+{
+    m_bossVictory = true;
+    m_bossVictoryTimer = 0.f;
+    m_boss->StopPlayerAttacks();
+    m_boss->SetPlayerControlled(false);
+    m_boss->PlayAnimation("overheat", true);
+    m_rushMinions.clear();
 }
 
 void Level::HandleBossCorePossession()
@@ -1049,6 +1306,11 @@ void Level::Draw(sf::RenderWindow& window)
     if (m_boss)
     {
         m_boss->Draw(window);
+    }
+
+    for (auto& minion : m_rushMinions)
+    {
+        minion->Draw(window);
     }
 
     for (auto& turret : m_turrets)

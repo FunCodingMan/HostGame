@@ -50,6 +50,11 @@ public:
     sf::FloatRect GetCoreBounds() const;
     void OnCoreHit();
 
+    bool IsPlayerLaserActive() const { return m_playerLaserActive; }
+    bool IsOverheated() const { return m_playerOverheatTimer > 0.f; }
+    float GetHeatRatio() const { return m_playerHeat / 100.f; }
+    void StopPlayerAttacks();
+
 private:
     enum class Behaviour
     {
@@ -97,12 +102,23 @@ private:
         std::vector<SpawnPoint> spawnPoints;
     };
 
+protected:
+    void Die() override;
+
+private:
     void LoadClips();
     void UpdateBehaviour(const GameContext& ctx);
     void StartIdle();
     void StartWalking(const GameContext& ctx);
     void UpdateAnimation(float dt);
     void UpdateSequence(float dt);
+    void UpdatePlayerControlled(const GameContext& ctx);
+    void UpdatePlayerLaserAim(const GameContext& ctx);
+    void FirePlayerRockets(const GameContext& ctx);
+    void FirePlayerRocketFromSpawnPoint(const SpawnPoint& point,
+                                        const GameContext& ctx);
+    void StartPlayerLaser(const GameContext& ctx);
+    void StopPlayerLaser();
     void UpdateAttack(const GameContext& ctx);
     void FinishAttack();
     void StartCoreExposure();
@@ -167,4 +183,11 @@ private:
     bool m_possessed = false;
     float m_corePulse = 0.f;
     sf::CircleShape m_coreMarker;
+
+    bool m_playerLaserActive = false;
+    float m_playerHeat = 0.f;
+    float m_playerOverheatTimer = 0.f;
+    float m_playerRocketCooldown = 0.f;
+    float m_playerRocketLock = 0.f;
+    bool m_playerRocketFiring = false;
 };

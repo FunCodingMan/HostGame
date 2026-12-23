@@ -11,6 +11,8 @@ public:
     void SetTimerText(float timeInSeconds, float windowWidth);
     void SetBossStatus(bool visible, int generatorsLeft, bool shieldActive,
                        bool coreExposed = false, bool possessed = false);
+    void SetFinalHeat(float ratio, bool overheated);
+    void HideFinalHeat();
     
     void Draw(sf::RenderWindow& window);
 
@@ -24,4 +26,12 @@ private:
     bool m_bossShieldActive = false;
     bool m_bossCoreExposed = false;
     bool m_bossPossessed = false;
+
+    sf::RectangleShape m_heatBarBack;
+    sf::RectangleShape m_heatBarFill;
+    sf::Text m_heatLabel;
+    sf::Clock m_heatPulseClock;
+    bool m_finalHeatVisible = false;
+    float m_finalHeatRatio = 0.f;
+    bool m_finalHeatOverheated = false;
 };

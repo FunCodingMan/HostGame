@@ -14,6 +14,7 @@
 #include "Entities/Turret/Turret.hpp"
 #include "Entities/Boss/Boss.hpp"
 #include "Entities/Generator/Generator.hpp"
+#include "Entities/RushMinion/RushMinion.hpp"
 #include "Entities/Bullet/BulletManager/BulletManager.hpp"
 
 class SoundManager;
@@ -47,6 +48,11 @@ public:
     int GetArmorCharges() const { return m_armorCharges; }
     bool IsAvatarInElevator() const;
     bool IsInDanger() const;
+    bool IsFinalPhase() const { return m_finalPhase; }
+    bool IsBossVictoryPlaying() const { return m_bossVictory; }
+    int GetFinalWave() const { return m_finalWave; }
+    int GetFinalWaveCount() const { return 3; }
+    int GetAliveRushMinions() const;
 
 private:
     void UpdateCamera(float dt, const LevelInput& input);
@@ -73,6 +79,10 @@ private:
 
     void HandlePossession();
     void HandleBossCorePossession();
+    void StartFinalPhase();
+    void UpdateFinalPhase(const GameContext& ctx);
+    void SpawnRushMinion();
+    void StartBossVictory();
     bool CanPossessHost() const;
     void PossessHost(Host* host);
     void HandlePossessionWitnesses(Host* possessedHost);
@@ -106,6 +116,7 @@ private:
     std::vector<Turret*>                      m_dashHitTurrets;
     std::unique_ptr<Boss>                     m_boss;
     std::vector<std::unique_ptr<Generator>>   m_generators;
+    std::vector<std::unique_ptr<RushMinion>>  m_rushMinions;
 
     LivingEntity* m_playerAvatar = nullptr;
     Host* m_currentHost = nullptr;
@@ -114,6 +125,16 @@ private:
     float m_bossLaserDamageTimer = 0.f;
     float m_bossGuardSpawnTimer = 4.5f;
     int m_bossGuardSpawnIndex = 0;
+
+    bool m_finalPhase = false;
+    bool m_bossVictory = false;
+    bool m_bossDefeat = false;
+    int m_finalWave = 0;
+    int m_waveRemaining = 0;
+    float m_waveSpawnTimer = 0.f;
+    int m_rushSpawnSide = 0;
+    float m_bossVictoryTimer = 0.f;
+    float m_bossDefeatTimer = 0.f;
 
     LevelStats m_stats;
     LevelResult m_result = LevelResult::None;
