@@ -21,6 +21,7 @@ class SoundManager;
 class ArmedHost;
 
 enum class LevelResult { None, Completed, Failed };
+enum class LevelFailReason { None, ParasiteDead, FellIntoPit, AllScientistsDead };
 
 struct LevelInput {
     sf::Vector2i mousePixelPos{0, 0};
@@ -44,6 +45,10 @@ public:
     const std::vector<std::unique_ptr<Host>>& GetHosts() const { return m_hosts; }
     const Parasite& GetParasite() const { return m_parasite; }
     LevelResult GetResult() const { return m_result; }
+    LevelFailReason GetFailReason() const { return m_failReason; }
+    int GetScientistsAlive() const;
+    int GetScientistsTotal() const { return m_totalScientists; }
+    bool HasScientistObjective() const { return m_boss == nullptr && m_totalScientists > 0; }
     const LevelStats& GetStats() const { return m_stats; }
     int GetArmorCharges() const { return m_armorCharges; }
     bool IsAvatarInElevator() const;
@@ -101,6 +106,8 @@ private:
     void CleanDeadEnemies();
     bool CanRemoveHost(const Host& host) const;
     void RemoveCollectedItems();
+    int CountLivingScientists() const;
+    void HandleOutOfBoundsScientists();
     void CheckEndConditions();
 
     BulletManager m_bullets;
@@ -136,6 +143,9 @@ private:
     float m_bossVictoryTimer = 0.f;
     float m_bossDefeatTimer = 0.f;
 
+    int m_totalScientists = 0;
+
     LevelStats m_stats;
     LevelResult m_result = LevelResult::None;
+    LevelFailReason m_failReason = LevelFailReason::None;
 };

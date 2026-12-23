@@ -101,6 +101,16 @@ void StatePlaying::UpdateHUD(float dt)
         m_screenHud.SetBossStatus(false, 0, false);
     }
 
+    if (m_level.HasScientistObjective())
+    {
+        m_screenHud.SetScientistsStatus(true, m_level.GetScientistsAlive(),
+                                        m_level.GetScientistsTotal());
+    }
+    else
+    {
+        m_screenHud.SetScientistsStatus(false, 0, 0);
+    }
+
     if (boss != nullptr && boss->IsPossessed())
     {
         m_floatingHud.SetPosition(boss->GetPosition());
@@ -205,7 +215,7 @@ void StatePlaying::HandleLevelResult()
     {
     case LevelResult::Failed:
         m_endStatePushed = true;
-        m_data->manager.AddState(StateRef(new StateGameOver(m_data)), false);
+        m_data->manager.AddState(StateRef(new StateGameOver(m_data, m_level.GetFailReason())), false);
         break;
 
     case LevelResult::Completed:

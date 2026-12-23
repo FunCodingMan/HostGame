@@ -5,10 +5,12 @@
 #include "States/State.hpp"
 #include "Core/GameData.hpp"
 
+enum class LevelFailReason;
+
 class StateGameOver : public State
 {
 public:
-    StateGameOver(GameDataRef data);
+    StateGameOver(GameDataRef data, LevelFailReason reason);
 
     void Init() override;
     void HandleInput(const sf::Event& event) override;
@@ -20,5 +22,7 @@ private:
 
     sf::RectangleShape m_darkOverlay;
     MenuLabel m_title;
+    sf::Text m_reasonText;
     UIMenu m_menu;
+    LevelFailReason m_reason;
 };

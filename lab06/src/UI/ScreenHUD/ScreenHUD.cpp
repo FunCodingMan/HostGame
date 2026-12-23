@@ -33,6 +33,13 @@ void ScreenHUD::Init(const sf::Font& font, float windowWidth)
     m_timerText.setOutlineColor(sf::Color::Black);
     m_timerText.setOutlineThickness(2.f);
 
+    m_scientistsText.setFont(font);
+    m_scientistsText.setCharacterSize(22);
+    m_scientistsText.setFillColor(sf::Color::White);
+    m_scientistsText.setOutlineColor(sf::Color::Black);
+    m_scientistsText.setOutlineThickness(2.f);
+    m_scientistsText.setPosition(20.f, 112.f);
+
     m_bossText.setFont(font);
     m_bossText.setCharacterSize(26);
     m_bossText.setFillColor(sf::Color(255, 220, 180));
@@ -102,10 +109,40 @@ void ScreenHUD::HideFinalHeat()
     m_finalHeatVisible = false;
 }
 
+void ScreenHUD::SetScientistsStatus(bool visible, int alive, int total)
+{
+    m_scientistsVisible = visible;
+    m_scientistsAlive = alive;
+    m_scientistsTotal = total;
+}
+
 void ScreenHUD::Draw(sf::RenderWindow& window)
 {
     window.draw(m_hintText);
     window.draw(m_timerText);
+
+    if (m_scientistsVisible)
+    {
+        m_scientistsText.setString(
+            sf::String(L"УЧЁНЫЕ: ") +
+            sf::String(std::to_wstring(m_scientistsAlive)) +
+            sf::String(L"/") +
+            sf::String(std::to_wstring(m_scientistsTotal)));
+
+        if (m_scientistsAlive <= 1)
+        {
+            float pulse = 0.5f + 0.5f *
+                std::sin(m_scientistPulseClock.getElapsedTime().asSeconds() * 8.f);
+            m_scientistsText.setFillColor(MixColor(sf::Color(235, 40, 30),
+                                                   sf::Color(255, 170, 140), pulse));
+        }
+        else
+        {
+            m_scientistsText.setFillColor(sf::Color(255, 240, 200));
+        }
+
+        window.draw(m_scientistsText);
+    }
 
     if (!m_bossVisible)
     {

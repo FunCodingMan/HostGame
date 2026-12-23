@@ -13,12 +13,18 @@ public:
                        bool coreExposed = false, bool possessed = false);
     void SetFinalHeat(float ratio, bool overheated);
     void HideFinalHeat();
+    void SetScientistsStatus(bool visible, int alive, int total);
     
     void Draw(sf::RenderWindow& window);
 
 private:
     sf::Text m_hintText;
     sf::Text m_timerText;
+    sf::Text m_scientistsText;
+    sf::Clock m_scientistPulseClock;
+    bool m_scientistsVisible = false;
+    int m_scientistsAlive = 0;
+    int m_scientistsTotal = 0;
     sf::Text m_bossText;
     sf::CircleShape m_bossPips[3];
     bool m_bossVisible = false;

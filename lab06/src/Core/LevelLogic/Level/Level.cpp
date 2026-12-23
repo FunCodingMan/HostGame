@@ -6,6 +6,7 @@
 #include "Entities/ArmedHost/ArmedHost.hpp"
 #include "Entities/Security/Security.hpp"
 #include "Entities/Military/Military.hpp"
+#include "Entities/Scientist/Scientist.hpp"
 #include "Core/Utils/RandomUtils/RandomUtils.hpp"
 #include <algorithm>
 #include <iterator>
@@ -34,6 +35,7 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_audio->StopSound(SOUND_ID_HEARTBEAT);
     m_stats.Reset();
     m_result = LevelResult::None;
+    m_failReason = LevelFailReason::None;
 
     m_map.LoadTileConfig("../assets/map/tileset.txt");
     m_map.LoadFromFile("../assets/map/" + name + ".txt");
@@ -53,6 +55,16 @@ void Level::Load(const std::string& name, SoundManager& audio)
     m_parasite.ResetMovement();
 
     LevelLoader::LoadEnemies("../assets/map/enemies_" + name + ".txt", m_hosts, m_map);
+
+    m_totalScientists = 0;
+    for (const auto& host : m_hosts)
+    {
+        if (dynamic_cast<Scientist*>(host.get()) != nullptr)
+        {
+            ++m_totalScientists;
+        }
+    }
+
     LevelLoader::LoadSyringes("../assets/map/syringes_" + name + ".txt", m_syringes, m_map);
     LevelLoader::LoadArmorPlates("../assets/map/armor_" + name + ".txt", m_armorPlates, m_map);
     LevelLoader::LoadTurrets("../assets/map/turrets_" + name + ".txt", m_turrets, m_map);
@@ -126,6 +138,7 @@ void Level::Update(float dt, const LevelInput& input)
     GameContext ctx = BuildContext(dt, input, noises);
 
     UpdateEntities(ctx);
+    HandleOutOfBoundsScientists();
 
     if (m_boss != nullptr && m_boss->IsPossessed() && !m_finalPhase)
     {
@@ -1247,6 +1260,45 @@ void Level::RemoveCollectedItems()
     }
 }
 
+int Level::CountLivingScientists() const
+{
+    int count = 0;
+    for (const auto& host : m_hosts)
+    {
+        if (!host->IsDead() && dynamic_cast<Scientist*>(host.get()) != nullptr)
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+int Level::GetScientistsAlive() const
+{
+    return CountLivingScientists();
+}
+
+void Level::HandleOutOfBoundsScientists()
+{
+    const float mapWidth = m_map.GetWidthInPixels();
+    const float mapHeight = m_map.GetHeightInPixels();
+
+    for (auto& host : m_hosts)
+    {
+        if (host->IsDead() || dynamic_cast<Scientist*>(host.get()) == nullptr)
+        {
+            continue;
+        }
+
+        const sf::Vector2f position = host->GetPosition();
+        if (position.x < 0.f || position.x > mapWidth ||
+            position.y < 0.f || position.y > mapHeight)
+        {
+            host->Kill();
+        }
+    }
+}
+
 void Level::CheckEndConditions()
 {
     if (m_result != LevelResult::None)
@@ -1257,9 +1309,20 @@ void Level::CheckEndConditions()
 
     if (isParasiteDead || fellIntoPit)
     {
+        m_failReason = isParasiteDead ? LevelFailReason::ParasiteDead
+                                      : LevelFailReason::FellIntoPit;
         m_audio->StopSound(SOUND_ID_HEARTBEAT);
         m_audio->PlaySound(SOUND_ID_LOSE);
         m_audio->PlaySound(SOUND_ID_DEATH);
+        m_result = LevelResult::Failed;
+        return;
+    }
+
+    if (m_boss == nullptr && m_totalScientists > 0 && CountLivingScientists() == 0)
+    {
+        m_failReason = LevelFailReason::AllScientistsDead;
+        m_audio->StopSound(SOUND_ID_HEARTBEAT);
+        m_audio->PlaySound(SOUND_ID_LOSE);
         m_result = LevelResult::Failed;
         return;
     }
@@ -1269,6 +1332,7 @@ void Level::CheckEndConditions()
         int access = m_playerAvatar->GetProperties().GetInt("access_level", 0);
         if (access >= 1)
         {
+            m_failReason = LevelFailReason::None;
             m_audio->StopSound(SOUND_ID_HEARTBEAT);
             m_audio->PlaySound(SOUND_ID_WIN);
             m_result = LevelResult::Completed;
