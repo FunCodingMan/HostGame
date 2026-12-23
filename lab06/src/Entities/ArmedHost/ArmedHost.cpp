@@ -1,4 +1,5 @@
 #include "Entities/ArmedHost/ArmedHost.hpp"
+#include "Core/AI/AiNavigation.hpp"
 #include "Core/AI/NoiseEvent.hpp"
 #include "Core/Config.hpp"
 #include "Core/GameKeyboard/GameKeyboard.hpp"
@@ -77,6 +78,38 @@ void ArmedHost::UpdateAI(const GameContext& ctx)
 
     sf::Vector2f targetPos;
     bool seesTarget = TryGetVisibleTarget(ctx, targetPos);
+
+    UpdateCoverTriggers(ctx, seesTarget, targetPos);
+
+    if (IsInCover())
+    {
+        m_hasTarget = seesTarget;
+
+        if (seesTarget)
+        {
+            RememberPosition(targetPos);
+            SetLookDir(targetPos.x >= m_hitbox.getPosition().x ? 1 : -1);
+            UpdateWeaponAim(targetPos);
+
+            if (!m_wasSeen)
+            {
+                AlertOnSight(ctx);
+            }
+        }
+        else
+        {
+            m_reactionTimer = 0.f;
+            if (m_hasMemory)
+            {
+                UpdateWeaponAim(m_memoryPos);
+            }
+        }
+
+        UpdateCover(ctx, seesTarget, targetPos);
+        ReloadIfEmpty(ctx);
+        m_wasSeen = seesTarget;
+        return;
+    }
 
     if (seesTarget)
     {
@@ -229,7 +262,7 @@ void ArmedHost::UpdateSearch(const GameContext& ctx, bool canMove)
         return;
     }
 
-    m_velocity.x = static_cast<float>(dir) * GetSearchSpeed();
+    m_velocity.x = static_cast<float>(dir) * GetChaseSpeed();
     UpdateWeaponAim(m_memoryPos);
 }
 
@@ -363,6 +396,8 @@ void ArmedHost::OnDamagedFrom(const sf::Vector2f& sourcePosition)
         return;
     }
 
+    m_damageSourcePos = sourcePosition;
+    m_damageMemoryTimer = Config::GUARD_DAMAGE_MEMORY_TIME;
     RememberPosition(sourcePosition);
 }
 
@@ -370,6 +405,7 @@ void ArmedHost::UpdateTimers(const GameContext& ctx)
 {
     UpdateActionTimers(ctx);
     UpdateSearchTimers(ctx);
+    UpdateCoverTimers(ctx);
     UpdateWeaponState(ctx);
 }
 
@@ -428,15 +464,48 @@ void ArmedHost::UpdateSearchTimers(const GameContext& ctx)
     }
 }
 
+void ArmedHost::UpdateCoverTimers(const GameContext& ctx)
+{
+    if (m_damageMemoryTimer > 0.f)
+    {
+        m_damageMemoryTimer -= ctx.dt;
+        if (m_damageMemoryTimer < 0.f)
+        {
+            m_damageMemoryTimer = 0.f;
+        }
+    }
+
+    if (m_lowHealthCoverCooldown > 0.f)
+    {
+        m_lowHealthCoverCooldown -= ctx.dt;
+        if (m_lowHealthCoverCooldown < 0.f)
+        {
+            m_lowHealthCoverCooldown = 0.f;
+        }
+    }
+
+    if (m_unseenHitCoverCooldown > 0.f)
+    {
+        m_unseenHitCoverCooldown -= ctx.dt;
+        if (m_unseenHitCoverCooldown < 0.f)
+        {
+            m_unseenHitCoverCooldown = 0.f;
+        }
+    }
+}
+
 void ArmedHost::UpdateWeaponState(const GameContext& ctx)
 {
     bool wasReloading = m_weaponState.IsReloading();
     m_weaponState.Update(ctx.dt);
 
-    if (wasReloading && !m_weaponState.IsReloading() &&
-        m_stateManager.GetState() == EntityState::Reload)
+    if (wasReloading && !m_weaponState.IsReloading())
     {
-        m_stateManager.SetState(EntityState::Idle);
+        m_reloadCoverChecked = false;
+        if (m_stateManager.GetState() == EntityState::Reload)
+        {
+            m_stateManager.SetState(EntityState::Idle);
+        }
     }
 }
 
@@ -536,6 +605,13 @@ void ArmedHost::StartReload(const GameContext& ctx)
     {
         ctx.audio->PlaySound(Config::SOUND_ID_RELOAD);
     }
+
+    m_reloadCoverChecked = false;
+
+    if (!IsPlayerControlled() && !IsInCover() && (m_hasTarget || m_hasMemory))
+    {
+        TryEnterCover(ctx, GuardCoverReason::Reload, m_memoryPos);
+    }
 }
 
 void ArmedHost::OnPossessed()
@@ -558,6 +634,251 @@ void ArmedHost::ResetCombatState(float fireCooldown)
     m_attackTimer   = 0.f;
     m_alertTimer    = 0.f;
     m_weaponState.SetFireCooldown(fireCooldown);
+
+    m_coverReason = GuardCoverReason::None;
+    m_coverArrived = false;
+    m_reloadCoverChecked = false;
+    m_coverHoldTimer = 0.f;
+    m_coverRecheckTimer = 0.f;
+    m_lowHealthCoverCooldown = 0.f;
+    m_unseenHitCoverCooldown = 0.f;
+    m_damageMemoryTimer = 0.f;
+    m_coverSpot = sf::Vector2f(0.f, 0.f);
+    m_coverThreatPos = sf::Vector2f(0.f, 0.f);
+    m_damageSourcePos = sf::Vector2f(0.f, 0.f);
+}
+
+void ArmedHost::UpdateCoverTriggers(const GameContext& ctx,
+                                    bool seesTarget,
+                                    const sf::Vector2f& targetPos)
+{
+    if (IsInCover() || !m_isOnGround)
+    {
+        return;
+    }
+
+    if (!m_reloadCoverChecked &&
+        m_weaponState.IsReloading() &&
+        (seesTarget || m_hasMemory))
+    {
+        const sf::Vector2f threatPos = seesTarget ? targetPos : m_memoryPos;
+        m_reloadCoverChecked =
+            TryEnterCover(ctx, GuardCoverReason::Reload, threatPos);
+        if (m_reloadCoverChecked)
+        {
+            return;
+        }
+    }
+
+    if (m_unseenHitCoverCooldown <= 0.f &&
+        m_damageMemoryTimer > 0.f &&
+        !CanSeePoint(*ctx.levelMap, m_damageSourcePos))
+    {
+        if (!TryEnterCover(ctx, GuardCoverReason::UnseenHit, m_damageSourcePos))
+        {
+            m_unseenHitCoverCooldown = Config::GUARD_UNSEEN_HIT_COOLDOWN;
+        }
+
+        if (IsInCover())
+        {
+            return;
+        }
+    }
+
+    if (m_lowHealthCoverCooldown <= 0.f &&
+        GetLife() <= Config::GUARD_LOW_HEALTH_THRESHOLD &&
+        (seesTarget || m_hasMemory))
+    {
+        const sf::Vector2f threatPos = seesTarget ? targetPos : m_memoryPos;
+        if (!TryEnterCover(ctx, GuardCoverReason::LowHealth, threatPos))
+        {
+            m_lowHealthCoverCooldown = Config::GUARD_LOW_HEALTH_COOLDOWN;
+        }
+    }
+}
+
+bool ArmedHost::TryEnterCover(const GameContext& ctx,
+                              GuardCoverReason reason,
+                              const sf::Vector2f& threatPos)
+{
+    if (IsInCover() || ctx.levelMap == nullptr)
+    {
+        return false;
+    }
+
+    sf::Vector2f spot;
+    if (!AiNavigation::FindSafeSpot(*ctx.levelMap,
+                                    GetEntityType(),
+                                    GetBounds(),
+                                    threatPos,
+                                    Config::GUARD_COVER_MAX_DISTANCE,
+                                    spot))
+    {
+        return false;
+    }
+
+    m_coverReason = reason;
+    m_coverSpot = spot;
+    m_coverThreatPos = threatPos;
+    m_coverRecheckTimer = Config::GUARD_COVER_RECHECK_TIME;
+    m_coverArrived = false;
+
+    switch (reason)
+    {
+        case GuardCoverReason::LowHealth:
+            m_coverHoldTimer = Config::GUARD_LOW_HEALTH_COVER_TIME;
+            break;
+        case GuardCoverReason::UnseenHit:
+            m_coverHoldTimer = Config::GUARD_UNSEEN_HIT_COVER_TIME;
+            break;
+        default:
+            m_coverHoldTimer = 0.f;
+            break;
+    }
+
+    return true;
+}
+
+void ArmedHost::UpdateCover(const GameContext& ctx,
+                            bool seesTarget,
+                            const sf::Vector2f& targetPos)
+{
+    if (!IsInCover())
+    {
+        return;
+    }
+
+    const sf::Vector2f selfPos = m_hitbox.getPosition();
+
+    if (m_coverArrived && seesTarget)
+    {
+        const float targetDistance = std::hypot(targetPos.x - selfPos.x,
+                                                targetPos.y - selfPos.y);
+        if (targetDistance <= Config::GUARD_CORNERED_DISTANCE)
+        {
+            ExitCover();
+            return;
+        }
+    }
+
+    if (m_coverReason == GuardCoverReason::Reload && !m_weaponState.IsReloading())
+    {
+        ExitCover();
+        return;
+    }
+
+    m_coverRecheckTimer -= ctx.dt;
+    if (m_coverRecheckTimer <= 0.f)
+    {
+        m_coverRecheckTimer = Config::GUARD_COVER_RECHECK_TIME;
+
+        const sf::Vector2f currentThreat = seesTarget
+            ? targetPos
+            : (m_hasMemory ? m_memoryPos : m_coverThreatPos);
+
+        const float threatMoved = std::hypot(currentThreat.x - m_coverThreatPos.x,
+                                             currentThreat.y - m_coverThreatPos.y);
+        const bool spotValid = IsCoverSpotValid(ctx);
+
+        if (threatMoved > Config::GUARD_COVER_REPATH_DISTANCE || !spotValid)
+        {
+            sf::Vector2f newSpot;
+            if (AiNavigation::FindSafeSpot(*ctx.levelMap,
+                                           GetEntityType(),
+                                           GetBounds(),
+                                           currentThreat,
+                                           Config::GUARD_COVER_MAX_DISTANCE,
+                                           newSpot))
+            {
+                m_coverSpot = newSpot;
+                m_coverThreatPos = currentThreat;
+                m_coverArrived = false;
+            }
+            else if (!spotValid)
+            {
+                ExitCover();
+                return;
+            }
+        }
+    }
+
+    const float dx = m_coverSpot.x - selfPos.x;
+    if (std::abs(dx) <= Config::GUARD_COVER_ARRIVAL_DISTANCE)
+    {
+        m_velocity.x = 0.f;
+        m_coverArrived = true;
+    }
+    else
+    {
+        const int dir = dx > 0.f ? 1 : -1;
+        if (IsPathBlocked(ctx, dir))
+        {
+            const sf::Vector2f currentThreat = seesTarget
+                ? targetPos
+                : (m_hasMemory ? m_memoryPos : m_coverThreatPos);
+
+            sf::Vector2f newSpot;
+            if (AiNavigation::FindSafeSpot(*ctx.levelMap,
+                                           GetEntityType(),
+                                           GetBounds(),
+                                           currentThreat,
+                                           Config::GUARD_COVER_MAX_DISTANCE,
+                                           newSpot))
+            {
+                m_coverSpot = newSpot;
+                m_coverThreatPos = currentThreat;
+                m_coverArrived = false;
+                m_velocity.x = 0.f;
+            }
+            else
+            {
+                ExitCover();
+            }
+            return;
+        }
+
+        m_velocity.x = static_cast<float>(dir) * GetChaseSpeed();
+    }
+
+    if ((m_coverReason == GuardCoverReason::LowHealth ||
+         m_coverReason == GuardCoverReason::UnseenHit) &&
+        m_coverArrived)
+    {
+        m_coverHoldTimer -= ctx.dt;
+        if (m_coverHoldTimer <= 0.f)
+        {
+            ExitCover();
+        }
+    }
+}
+
+void ArmedHost::ExitCover()
+{
+    if (m_coverReason == GuardCoverReason::LowHealth)
+    {
+        m_lowHealthCoverCooldown = Config::GUARD_LOW_HEALTH_COOLDOWN;
+    }
+    else if (m_coverReason == GuardCoverReason::UnseenHit)
+    {
+        m_unseenHitCoverCooldown = Config::GUARD_UNSEEN_HIT_COOLDOWN;
+    }
+
+    m_coverReason = GuardCoverReason::None;
+    m_coverArrived = false;
+    m_reloadCoverChecked = m_weaponState.IsReloading();
+    m_coverHoldTimer = 0.f;
+    m_coverRecheckTimer = 0.f;
+    m_velocity.x = 0.f;
+}
+
+bool ArmedHost::IsCoverSpotValid(const GameContext& ctx) const
+{
+    sf::FloatRect bounds = GetBounds();
+    const sf::Vector2f selfPos = m_hitbox.getPosition();
+    bounds.left += m_coverSpot.x - selfPos.x;
+    bounds.top += m_coverSpot.y - selfPos.y;
+
+    return AiNavigation::IsStandingAt(*ctx.levelMap, GetEntityType(), bounds);
 }
 
 sf::Vector2f ArmedHost::GetEyePosition() const

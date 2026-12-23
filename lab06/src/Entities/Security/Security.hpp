@@ -15,6 +15,8 @@ protected:
     float GetFovCosine() const override { return Config::SECURITY_FOV_COSINE; }
     float GetReactionTime() const override { return Config::SECURITY_REACTION_TIME; }
     float GetSearchSpeed() const override { return Config::SECURITY_SEARCH_SPEED; }
+    float GetChaseSpeed() const override { return Config::SECURITY_RUN_SPEED; }
+    float GetPreferredCombatRange() const override { return Config::SECURITY_PREFERRED_COMBAT_RANGE; }
     float GetAttackStateTime() const override { return Config::SECURITY_ATTACK_STATE_TIME; }
     float GetAlertStateTime() const override { return Config::SECURITY_ALERT_STATE_TIME; }
     float GetReportInterval() const override { return Config::SECURITY_REPORT_INTERVAL; }

@@ -283,6 +283,12 @@ void Level::HandleGunshotWitnesses(const std::vector<NoiseEvent>& noises)
             {
                 witness->MarkHostileHost(shooter);
             }
+
+            Scientist* scientist = dynamic_cast<Scientist*>(enemy.get());
+            if (scientist != nullptr && scientist->CanSeePoint(m_map, shooter->GetPosition()))
+            {
+                scientist->WitnessGunshot(shooter, shooter->GetPosition());
+            }
         }
     }
 }
@@ -304,17 +310,23 @@ void Level::HandleNoises(const std::vector<NoiseEvent>& noises)
             }
 
             ArmedHost* armedHost = dynamic_cast<ArmedHost*>(enemy.get());
-            if (armedHost == nullptr || armedHost->HasTarget())
+            if (armedHost != nullptr)
             {
+                if (armedHost->HasTarget() ||
+                    !IsWithinRadius(armedHost->GetPosition(), noise.position, noise.radius))
+                {
+                    continue;
+                }
+
+                armedHost->HearNoise(noise);
                 continue;
             }
 
-            if (!IsWithinRadius(armedHost->GetPosition(), noise.position, noise.radius))
+            Scientist* scientist = dynamic_cast<Scientist*>(enemy.get());
+            if (scientist != nullptr)
             {
-                continue;
+                scientist->HearNoise(noise);
             }
-
-            armedHost->HearNoise(noise);
         }
     }
 }
@@ -969,6 +981,16 @@ void Level::HandlePossessionWitnesses(Host* possessedHost)
         {
             armedHost->MarkHostileHost(possessedHost);
         }
+
+        Scientist* scientist = dynamic_cast<Scientist*>(enemy.get());
+        if (scientist != nullptr &&
+            IsWithinRadius(scientist->GetPosition(),
+                           possessionPos,
+                           Config::SCIENTIST_THREAT_WITNESS_RADIUS) &&
+            scientist->CanSeePoint(m_map, possessionPos))
+        {
+            scientist->WitnessPossession(possessedHost, possessionPos);
+        }
     }
 
     for (auto& turret : m_turrets)
@@ -1048,26 +1070,29 @@ void Level::ReportToNearbyAllies(const Host* reporterOwner,
             continue;
         }
 
+        if (!IsWithinRadius(other->GetPosition(), reporterPos, reportRadius))
+        {
+            continue;
+        }
+
         ArmedHost* ally = dynamic_cast<ArmedHost*>(other.get());
-        if (ally == nullptr)
+        if (ally != nullptr)
         {
+            if (targetHost != nullptr)
+            {
+                ally->ReceiveReport(targetHost, targetPosition);
+            }
+            else
+            {
+                ally->ReceiveParasiteReport(targetPosition);
+            }
             continue;
         }
 
-        if (!IsWithinRadius(ally->GetPosition(),
-                            reporterPos,
-                            reportRadius))
+        Scientist* scientist = dynamic_cast<Scientist*>(other.get());
+        if (scientist != nullptr)
         {
-            continue;
-        }
-
-        if (targetHost != nullptr)
-        {
-            ally->ReceiveReport(targetHost, targetPosition);
-        }
-        else
-        {
-            ally->ReceiveParasiteReport(targetPosition);
+            scientist->ReceiveReport(targetHost, targetPosition);
         }
     }
 
@@ -1210,6 +1235,27 @@ void Level::CleanDeadEnemies()
         if (CanRemoveHost(**it))
         {
             Host* host = it->get();
+
+            for (auto& other : m_hosts)
+            {
+                if (other.get() == host)
+                {
+                    continue;
+                }
+
+                ArmedHost* armed = dynamic_cast<ArmedHost*>(other.get());
+                if (armed != nullptr)
+                {
+                    armed->ForgetHost(host);
+                    continue;
+                }
+
+                Scientist* scientist = dynamic_cast<Scientist*>(other.get());
+                if (scientist != nullptr)
+                {
+                    scientist->ForgetHost(host);
+                }
+            }
 
             for (auto& turret : m_turrets)
             {

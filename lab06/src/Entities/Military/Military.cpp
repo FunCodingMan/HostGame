@@ -1,6 +1,7 @@
 #include "Entities/Military/Military.hpp"
 #include "Core/Config.hpp"
 #include "Core/Utils/StringUtils/StringUtils.hpp"
+#include <cmath>
 #include <fstream>
 
 using namespace Config;
@@ -106,9 +107,36 @@ void Military::UpdateIdleBehavior(const GameContext& ctx)
     UpdateWeaponAim(forward);
 }
 
-void Military::UpdateCombatMovement(const GameContext&, const sf::Vector2f&)
+void Military::UpdateCombatMovement(const GameContext& ctx, const sf::Vector2f& targetPos)
 {
-    m_velocity.x = 0.f;
+    if (!m_isOnGround)
+    {
+        m_velocity.x = 0.f;
+        return;
+    }
+
+    const sf::Vector2f position = m_hitbox.getPosition();
+    const float dx = targetPos.x - position.x;
+    const float distance = std::hypot(dx, targetPos.y - position.y);
+
+    int dir = 0;
+
+    if (distance < GetBackoffRange() && std::abs(dx) > 4.f)
+    {
+        dir = dx >= 0.f ? -1 : 1;
+    }
+    else if (distance > GetPreferredCombatRange() && std::abs(dx) > 4.f)
+    {
+        dir = dx >= 0.f ? 1 : -1;
+    }
+
+    if (dir == 0 || IsPathBlocked(ctx, dir))
+    {
+        m_velocity.x = 0.f;
+        return;
+    }
+
+    m_velocity.x = static_cast<float>(dir) * GetChaseSpeed();
 }
 
 void Military::UpdatePatrol(const GameContext& ctx)

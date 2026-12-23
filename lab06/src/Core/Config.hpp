@@ -128,6 +128,15 @@ namespace Config
     inline constexpr float SCIENTIST_WALK_TIME_MAX = 3.5f;
     inline constexpr float SCIENTIST_IDLE_TIME_MIN = 1.0f;
     inline constexpr float SCIENTIST_IDLE_TIME_MAX = 3.0f;
+    inline constexpr float SCIENTIST_THREAT_SIGHT_RANGE = 340.f;
+    inline constexpr float SCIENTIST_THREAT_WITNESS_RADIUS = 340.f;
+    inline constexpr float SCIENTIST_HEARING_RADIUS = 520.f;
+    inline constexpr float SCIENTIST_FLEE_SPEED = 190.f;
+    inline constexpr float SCIENTIST_FLEE_MAX_DISTANCE = 900.f;
+    inline constexpr float SCIENTIST_HIDE_CALM_TIME = 6.f;
+    inline constexpr float SCIENTIST_HIDE_RECHECK = 0.4f;
+    inline constexpr float SCIENTIST_CORNERED_DISTANCE = 190.f;
+    inline constexpr float SCIENTIST_REPATH_DISTANCE = 80.f;
 
     inline constexpr float DASH_COOLDOWN_TIME = 2.f;
     inline constexpr float DASH_DURATION = 0.15f;
@@ -333,6 +342,24 @@ namespace Config
     inline constexpr float SECURITY_WALK_FRAME_TIME  = 0.12f;
     inline constexpr float SECURITY_SHOOT_FRAME_TIME = 0.08f;
     inline constexpr float SECURITY_DEATH_FRAME_TIME = 0.3f;
+
+    inline constexpr float AI_HIDE_SAMPLE_STEP = 16.f;
+    inline constexpr float AI_HIDE_COVER_BONUS = 10000.f;
+    inline constexpr float AI_HIDE_TRAVEL_WEIGHT = 0.45f;
+    inline constexpr float SECURITY_PREFERRED_COMBAT_RANGE = 100.f;
+    inline constexpr float MILITARY_PREFERRED_COMBAT_RANGE = 280.f;
+    inline constexpr float MILITARY_BACKOFF_RANGE = 140.f;
+    inline constexpr float GUARD_COVER_MAX_DISTANCE = 340.f;
+    inline constexpr float GUARD_COVER_RECHECK_TIME = 0.4f;
+    inline constexpr float GUARD_COVER_REPATH_DISTANCE = 90.f;
+    inline constexpr float GUARD_LOW_HEALTH_THRESHOLD = 1.f;
+    inline constexpr float GUARD_LOW_HEALTH_COVER_TIME = 3.f;
+    inline constexpr float GUARD_LOW_HEALTH_COOLDOWN = 6.f;
+    inline constexpr float GUARD_UNSEEN_HIT_COVER_TIME = 2.f;
+    inline constexpr float GUARD_UNSEEN_HIT_COOLDOWN = 5.f;
+    inline constexpr float GUARD_DAMAGE_MEMORY_TIME = 1.5f;
+    inline constexpr float GUARD_COVER_ARRIVAL_DISTANCE = 8.f;
+    inline constexpr float GUARD_CORNERED_DISTANCE = 130.f;
 
     inline constexpr float HOST_STEP_SOUND_INTERVAL = 1.45f;
 

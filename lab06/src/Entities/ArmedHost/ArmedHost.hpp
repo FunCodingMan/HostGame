@@ -11,6 +11,14 @@ struct NoiseEvent;
 class ArmedHost : public Host
 {
 public:
+    enum class GuardCoverReason
+    {
+        None,
+        Reload,
+        LowHealth,
+        UnseenHit
+    };
+
     ArmedHost(float maxLife,
               sf::Vector2f position,
               float decayTime,
@@ -22,9 +30,12 @@ public:
     int  GetMaxAmmo()   const { return m_weaponState.GetMaxAmmo(); }
     bool IsReloading()  const { return m_weaponState.IsReloading(); }
     bool HasTarget()    const { return m_hasTarget; }
+    bool IsInCover()    const { return m_coverReason != GuardCoverReason::None; }
+    GuardCoverReason GetCoverReason() const { return m_coverReason; }
 
     bool CanSeePoint(const Map& map, const sf::Vector2f& point) const;
     void MarkHostileHost(Host* host) { m_knownHostileHost = host; }
+    void ForgetHost(const Host* host) { if (m_knownHostileHost == host) m_knownHostileHost = nullptr; }
     Host* GetKnownHostileHost() const { return m_knownHostileHost; }
     bool CanReport() const { return m_reportTimer <= 0.f; }
     void MarkReportSent() { m_reportTimer = GetReportInterval(); }
@@ -58,6 +69,9 @@ protected:
     virtual float GetFovCosine() const { return Config::MILITARY_FOV_COSINE; }
     virtual float GetReactionTime() const { return Config::MILITARY_REACTION_TIME; }
     virtual float GetSearchSpeed() const { return Config::MILITARY_PATROL_SPEED; }
+    virtual float GetChaseSpeed() const { return Config::MILITARY_RUN_SPEED; }
+    virtual float GetPreferredCombatRange() const { return Config::MILITARY_PREFERRED_COMBAT_RANGE; }
+    virtual float GetBackoffRange() const { return 0.f; }
     virtual float GetAttackStateTime() const { return Config::MILITARY_ATTACK_STATE_TIME; }
     virtual float GetAlertStateTime() const { return Config::MILITARY_ALERT_STATE_TIME; }
     virtual float GetReportInterval() const { return Config::MILITARY_REPORT_INTERVAL; }
@@ -76,6 +90,7 @@ private:
     void UpdateTimers(const GameContext& ctx);
     void UpdateActionTimers(const GameContext& ctx);
     void UpdateSearchTimers(const GameContext& ctx);
+    void UpdateCoverTimers(const GameContext& ctx);
     void UpdateWeaponState(const GameContext& ctx);
 
     bool IsHostileAvatar(const GameContext& ctx) const;
@@ -85,6 +100,12 @@ private:
     void UpdateWithoutTarget(const GameContext& ctx);
     void ReloadIfEmpty(const GameContext& ctx);
     void ResetCombatState(float fireCooldown);
+
+    void UpdateCoverTriggers(const GameContext& ctx, bool seesTarget, const sf::Vector2f& targetPos);
+    bool TryEnterCover(const GameContext& ctx, GuardCoverReason reason, const sf::Vector2f& threatPos);
+    void UpdateCover(const GameContext& ctx, bool seesTarget, const sf::Vector2f& targetPos);
+    void ExitCover();
+    bool IsCoverSpotValid(const GameContext& ctx) const;
 
     void UpdateSearch(const GameContext& ctx, bool canMove);
     void UpdateSearchAim(const GameContext& ctx);
@@ -123,13 +144,25 @@ private:
     float m_lastSeenDir   = 1.f;
     float m_scanTimer     = 0.f;
     float m_reportTimer   = 0.f;
+    float m_damageMemoryTimer = 0.f;
+    float m_coverHoldTimer    = 0.f;
+    float m_coverRecheckTimer = 0.f;
+    float m_lowHealthCoverCooldown = 0.f;
+    float m_unseenHitCoverCooldown = 0.f;
 
     bool m_hasTarget        = false;
     bool m_wasSeen          = false;
     bool m_hasMemory        = false;
     bool m_isSearchScanning = false;
+    bool m_coverArrived     = false;
+    bool m_reloadCoverChecked = false;
+
+    GuardCoverReason m_coverReason = GuardCoverReason::None;
 
     sf::Vector2f m_memoryPos{0.f, 0.f};
+    sf::Vector2f m_damageSourcePos{0.f, 0.f};
+    sf::Vector2f m_coverSpot{0.f, 0.f};
+    sf::Vector2f m_coverThreatPos{0.f, 0.f};
 
     Host* m_knownHostileHost = nullptr;
 };

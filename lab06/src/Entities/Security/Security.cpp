@@ -122,7 +122,30 @@ void Security::UpdateIdleBehavior(const GameContext& ctx)
     UpdateWeaponAim(forward);
 }
 
-void Security::UpdateCombatMovement(const GameContext&, const sf::Vector2f&)
+void Security::UpdateCombatMovement(const GameContext& ctx, const sf::Vector2f& targetPos)
 {
-    m_velocity.x = 0.f;
+    if (!m_isOnGround)
+    {
+        m_velocity.x = 0.f;
+        return;
+    }
+
+    const sf::Vector2f position = m_hitbox.getPosition();
+    const float dx = targetPos.x - position.x;
+    const float distance = std::hypot(dx, targetPos.y - position.y);
+
+    if (distance <= GetPreferredCombatRange() || std::abs(dx) <= 4.f)
+    {
+        m_velocity.x = 0.f;
+        return;
+    }
+
+    const int dir = dx > 0.f ? 1 : -1;
+    if (IsPathBlocked(ctx, dir))
+    {
+        m_velocity.x = 0.f;
+        return;
+    }
+
+    m_velocity.x = static_cast<float>(dir) * GetChaseSpeed();
 }
